@@ -1,0 +1,83 @@
+@import "tailwindcss";
+@import "katex/dist/katex.min.css";
+
+@layer base {
+  :root {
+    --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    --font-body: "Public Sans", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+    --cbt-primary: #1d4ed8;
+    --cbt-primary-hover: #1e40af;
+    --cbt-soft-bg: #eff6ff;
+    --cbt-soft-text: #1e40af;
+    --cbt-soft-border: #bfdbfe;
+  }
+
+  body {
+    font-family: var(--font-body);
+    background-color: #f8fafc;
+    color: #0f172a;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.exam-protected {
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
+}
+
+/* Dynamic Theme Palette Utilities */
+.cbt-btn-primary {
+  background-color: var(--cbt-primary);
+  color: #ffffff;
+}
+.cbt-btn-primary:hover:not(:disabled) {
+  background-color: var(--cbt-primary-hover);
+}
+.cbt-text-primary {
+  color: var(--cbt-primary);
+}
+.cbt-border-primary {
+  border-color: var(--cbt-primary);
+}
+.cbt-soft-active {
+  background-color: var(--cbt-soft-bg);
+  color: var(--cbt-soft-text);
+  border-color: var(--cbt-primary);
+}
+.cbt-nav-active {
+  border-bottom-color: var(--cbt-primary);
+  color: #0f172a;
+}
+.cbt-sidebar-active {
+  background-color: var(--cbt-primary);
+  color: #ffffff;
+}
+
+/* Ensure KaTeX display math wraps cleanly without overflowing narrow viewports */
+.katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.35rem 0;
+  margin: 0.5rem 0;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}

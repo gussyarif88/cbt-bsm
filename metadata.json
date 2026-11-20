@@ -1,0 +1,6 @@
+{
+  "name": "CBT Sekolah Anti-Curang",
+  "description": "Aplikasi Computer Based Test (CBT) sekolah anti-curang berarsitektur Local-First Storage dengan rendering rumus KaTeX dan integrasi Supabase Cloud.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
