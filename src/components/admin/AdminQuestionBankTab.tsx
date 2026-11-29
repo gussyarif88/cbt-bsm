@@ -20,13 +20,14 @@ import {
   downloadQuestionTemplateExcel,
   parseQuestionsFromFile,
 } from '../../lib/questionImporter';
-import { OptionKey, Question } from '../../types/cbt';
+import { OptionKey, Question, QuestionType } from '../../types/cbt';
+import { isEssayQuestion } from '../../lib/scoring';
 import { LatexBuilderModal } from '../LatexBuilderModal';
 import { MathContent } from '../MathContent';
 
 const OPTION_KEYS: OptionKey[] = ['A', 'B', 'C', 'D', 'E'];
 
-type LatexTarget = 'prompt' | OptionKey;
+type LatexTarget = 'prompt' | 'essayKey' | OptionKey;
 
 export const AdminQuestionBankTab: React.FC = () => {
   const { state, upsertQuestion, bulkAddQuestions, deleteQuestion } = useCbt();
@@ -35,6 +36,7 @@ export const AdminQuestionBankTab: React.FC = () => {
   );
 
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [questionType, setQuestionType] = useState<QuestionType>('multiple_choice');
   const [prompt, setPrompt] = useState('');
   const [imageUrl, setImageUrl] = useState('');
   const [options, setOptions] = useState<Record<OptionKey, string>>({
@@ -45,6 +47,7 @@ export const AdminQuestionBankTab: React.FC = () => {
     E: '',
   });
   const [correctOption, setCorrectOption] = useState<OptionKey>('A');
+  const [essayAnswerKey, setEssayAnswerKey] = useState('');
   const [weight, setWeight] = useState(20);
   const [latexModalTarget, setLatexModalTarget] = useState<LatexTarget | null>(null);
   const [formMsg, setFormMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(
@@ -71,19 +74,29 @@ export const AdminQuestionBankTab: React.FC = () => {
 
   const resetForm = () => {
     setEditingId(null);
+    setQuestionType('multiple_choice');
     setPrompt('');
     setImageUrl('');
     setOptions({ A: '', B: '', C: '', D: '', E: '' });
     setCorrectOption('A');
+    setEssayAnswerKey('');
     setWeight(20);
   };
 
   const handleEdit = (q: Question) => {
     setEditingId(q.id);
+    setQuestionType(isEssayQuestion(q) ? 'essay' : 'multiple_choice');
     setPrompt(q.prompt);
     setImageUrl(q.imageUrl ?? '');
-    setOptions({ ...q.options });
-    setCorrectOption(q.correctOption);
+    setOptions({
+      A: q.options?.A ?? '',
+      B: q.options?.B ?? '',
+      C: q.options?.C ?? '',
+      D: q.options?.D ?? '',
+      E: q.options?.E ?? '',
+    });
+    setCorrectOption(q.correctOption ?? 'A');
+    setEssayAnswerKey(q.essayAnswerKey ?? '');
     setWeight(q.weight);
     setFormMsg(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -92,10 +105,18 @@ export const AdminQuestionBankTab: React.FC = () => {
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedSubjectId) return;
-    if (!prompt.trim() || !options.A.trim() || !options.B.trim()) {
+    if (questionType === 'multiple_choice') {
+      if (!prompt.trim() || !options.A.trim() || !options.B.trim()) {
+        setFormMsg({
+          type: 'err',
+          text: 'Teks soal serta minimal opsi A dan B wajib diisi untuk soal Pilihan Ganda.',
+        });
+        return;
+      }
+    } else if (!prompt.trim()) {
       setFormMsg({
         type: 'err',
-        text: 'Teks soal serta minimal opsi A dan B wajib diisi.',
+        text: 'Pertanyaan soal essay wajib diisi.',
       });
       return;
     }
@@ -108,10 +129,16 @@ export const AdminQuestionBankTab: React.FC = () => {
       id: editingId ?? undefined,
       subjectId: selectedSubjectId,
       orderIndex: existing ? existing.orderIndex : subjectQuestions.length + 1,
+      questionType,
       prompt: prompt.trim(),
       imageUrl: imageUrl.trim() || undefined,
-      options,
-      correctOption,
+      options:
+        questionType === 'essay'
+          ? { A: '', B: '', C: '', D: '', E: '' }
+          : options,
+      correctOption: questionType === 'essay' ? 'A' : correctOption,
+      essayAnswerKey:
+        questionType === 'essay' ? essayAnswerKey.trim() || undefined : undefined,
       weight,
     });
     resetForm();
@@ -119,7 +146,7 @@ export const AdminQuestionBankTab: React.FC = () => {
       type: 'ok',
       text: editingId
         ? 'Butir soal berhasil diperbarui dan disimpan di lokal.'
-        : 'Butir soal baru berhasil ditambahkan ke Bank Soal.',
+        : `Butir soal ${questionType === 'essay' ? 'Essay' : 'Pilihan Ganda'} baru berhasil ditambahkan ke Bank Soal.`,
     });
   };
 
@@ -127,6 +154,8 @@ export const AdminQuestionBankTab: React.FC = () => {
     if (!latexModalTarget) return;
     if (latexModalTarget === 'prompt') {
       setPrompt((prev) => (prev ? `${prev} ${snippet}` : snippet));
+    } else if (latexModalTarget === 'essayKey') {
+      setEssayAnswerKey((prev) => (prev ? `${prev} ${snippet}` : snippet));
     } else {
       setOptions((prev) => ({
         ...prev,
@@ -171,10 +200,15 @@ export const AdminQuestionBankTab: React.FC = () => {
     const count = bulkAddQuestions(
       selectedSubjectId,
       chosen.map((d) => ({
+        questionType: d.questionType,
         prompt: d.prompt,
         imageUrl: d.imageUrl,
-        options: d.options,
+        options:
+          d.questionType === 'essay'
+            ? { A: '', B: '', C: '', D: '', E: '' }
+            : d.options,
         correctOption: d.correctOption,
+        essayAnswerKey: d.essayAnswerKey,
         weight: d.weight,
       }))
     );
@@ -190,14 +224,14 @@ export const AdminQuestionBankTab: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">Bank Soal & Editor KaTeX</h2>
+          <h2 className="text-xl font-bold text-slate-800">Bank Soal & Editor KaTeX</h2>
           <p className="text-xs text-slate-500 mt-1">
             Kelola soal manual atau impor massal dari file <strong>PDF (.pdf)</strong>, <strong>Word (.docx)</strong>, dan <strong>Excel (.xlsx/.xls/.csv)</strong>.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <label className="text-xs font-medium text-slate-600">Mata Pelajaran:</label>
+        <div className="flex items-center gap-2.5">
+          <label className="text-xs font-semibold text-slate-600">Mata Pelajaran:</label>
           <select
             value={selectedSubjectId}
             onChange={(e) => {
@@ -205,7 +239,7 @@ export const AdminQuestionBankTab: React.FC = () => {
               resetForm();
               setFormMsg(null);
             }}
-            className="px-3 py-2 text-xs font-semibold bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+            className="px-3.5 py-2 text-xs font-semibold text-slate-700 neu-inset rounded-xl"
           >
             {state.subjects.map((sub) => (
               <option key={sub.id} value={sub.id}>
@@ -217,10 +251,10 @@ export const AdminQuestionBankTab: React.FC = () => {
       </div>
 
       {/* Multi-Format Question Import Bar (PDF, Word, Excel) */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+      <div className="neu-card p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-sm font-semibold text-slate-900">
+            <h3 className="text-sm font-bold text-slate-800">
               Impor Bank Soal (PDF, Word, Excel)
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -230,11 +264,11 @@ export const AdminQuestionBankTab: React.FC = () => {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               onClick={() => setShowFormatGuide((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold neu-btn rounded-full"
             >
               <FileText className="w-3.5 h-3.5" />
               <span>{showFormatGuide ? 'Tutup Panduan' : 'Panduan Format Word/PDF'}</span>
@@ -243,7 +277,7 @@ export const AdminQuestionBankTab: React.FC = () => {
             <button
               type="button"
               onClick={downloadQuestionTemplateExcel}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold neu-btn rounded-full"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Template Excel</span>
@@ -260,7 +294,7 @@ export const AdminQuestionBankTab: React.FC = () => {
               type="button"
               onClick={() => importInputRef.current?.click()}
               disabled={isParsingFile || !selectedSubjectId}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold cbt-btn-primary rounded-lg transition-colors disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold cbt-btn-primary rounded-full disabled:opacity-50"
             >
               <Upload className="w-3.5 h-3.5" />
               <span>
@@ -273,11 +307,11 @@ export const AdminQuestionBankTab: React.FC = () => {
         </div>
 
         {showFormatGuide && (
-          <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 space-y-2">
-            <div className="font-semibold text-slate-900">
+          <div className="p-4 neu-inset rounded-2xl text-xs text-slate-700 space-y-2.5">
+            <div className="font-bold text-slate-800">
               Format Penulisan Soal di Word (.docx) atau PDF (.pdf):
             </div>
-            <pre className="p-3 bg-white border border-slate-200 rounded font-mono text-[11px] text-slate-800 overflow-x-auto leading-relaxed">
+            <pre className="p-3.5 neu-card-sm font-mono text-[11px] text-slate-800 overflow-x-auto leading-relaxed">
 {`1. Berapakah hasil dari $\\int_0^2 3x^2\\,dx$?
 A. 6
 B. 8
@@ -285,13 +319,20 @@ C. 10
 D. 12
 E. 14
 Kunci: B
-Bobot: 20`}
+Bobot: 20
+
+2. Jelaskan langkah menentukan turunan pertama dari $f(x) = x^3 - 3x$!
+Tipe: Essay
+Pedoman: Gunakan aturan pangkat untuk memperoleh $f'(x) = 3x^2 - 3$.
+Bobot: 30`}
             </pre>
             <p className="text-slate-500">
               Untuk file Excel (.xlsx), unduh <strong>Template Excel</strong> agar kolom{' '}
+              <code className="font-mono">Jenis Soal</code> (PG / Essay),{' '}
               <code className="font-mono">Pertanyaan</code>,{' '}
               <code className="font-mono">Opsi A–E</code>,{' '}
-              <code className="font-mono">Kunci Jawaban</code>, dan{' '}
+              <code className="font-mono">Kunci Jawaban</code>,{' '}
+              <code className="font-mono">Pedoman Essay</code>, dan{' '}
               <code className="font-mono">Bobot</code> terbaca otomatis.
             </p>
           </div>
@@ -301,28 +342,57 @@ Bobot: 20`}
       {/* Question Editor Form */}
       <form
         onSubmit={handleSave}
-        className="bg-white border border-slate-200 rounded-xl p-6 space-y-5"
+        className="neu-card p-6 space-y-5"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
-          <h3 className="text-sm font-semibold text-slate-900">
-            {editingId ? 'Edit Butir Soal' : 'Tambah Soal Manual'}
-          </h3>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b neu-divider pb-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <h3 className="text-sm font-bold uppercase tracking-wider text-slate-700">
+              {editingId ? 'Edit Butir Soal' : 'Tambah Soal Manual'}
+            </h3>
+            <div
+              className="inline-flex items-center gap-1 p-1 neu-inset rounded-xl"
+              role="group"
+              aria-label="Jenis soal"
+            >
+              <button
+                type="button"
+                onClick={() => setQuestionType('multiple_choice')}
+                className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all ${
+                  questionType === 'multiple_choice'
+                    ? 'neu-pill-active'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                Pilihan Ganda (A–E)
+              </button>
+              <button
+                type="button"
+                onClick={() => setQuestionType('essay')}
+                className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all ${
+                  questionType === 'essay'
+                    ? 'neu-pill-active'
+                    : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                Essay / Uraian
+              </button>
+            </div>
+          </div>
+
           <button
             type="button"
             onClick={() => setLatexModalTarget('prompt')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold cbt-soft-active border rounded-lg transition-colors"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold neu-btn rounded-full"
           >
-            <Calculator className="w-3.5 h-3.5" />
+            <Calculator className="w-3.5 h-3.5 cbt-text-primary" />
             <span>Buka Pembuat Rumus LaTeX</span>
           </button>
         </div>
 
         {formMsg && (
           <div
-            className={`p-3 rounded-lg border text-xs font-medium ${
-              formMsg.type === 'ok'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                : 'bg-rose-50 border-rose-200 text-rose-800'
+            className={`p-3.5 rounded-2xl neu-inset text-xs font-semibold ${
+              formMsg.type === 'ok' ? 'text-emerald-700' : 'text-rose-700'
             }`}
           >
             {formMsg.text}
@@ -332,7 +402,7 @@ Bobot: 20`}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <div className="lg:col-span-7 space-y-4">
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1.5">
+              <label className="block text-xs font-semibold text-slate-600 mb-1.5">
                 Pertanyaan Soal (Gunakan $...$ untuk rumus inline atau $$...$$ untuk blok)
               </label>
               <textarea
@@ -340,28 +410,28 @@ Bobot: 20`}
                 onChange={(e) => setPrompt(e.target.value)}
                 rows={4}
                 placeholder="Contoh: Hitunglah nilai $\int_0^2 3x^2\,dx$ ..."
-                className="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                className="w-full px-4 py-3 text-sm text-slate-800 placeholder:text-slate-400 neu-inset rounded-2xl"
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
               <div className="sm:col-span-8">
-                <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                <label className="block text-xs font-semibold text-slate-600 mb-1.5">
                   URL Gambar Pendukung (Opsional)
                 </label>
                 <div className="relative">
-                  <ImageIcon className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <ImageIcon className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={imageUrl}
                     onChange={(e) => setImageUrl(e.target.value)}
                     placeholder="https://... atau /src/assets/images/..."
-                    className="w-full pl-8 pr-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                    className="w-full pl-9 pr-3.5 py-2.5 text-xs text-slate-700 placeholder:text-slate-400 neu-inset rounded-xl"
                   />
                 </div>
               </div>
               <div className="sm:col-span-4">
-                <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                <label className="block text-xs font-semibold text-slate-600 mb-1.5">
                   Bobot Nilai
                 </label>
                 <input
@@ -370,64 +440,103 @@ Bobot: 20`}
                   max={100}
                   value={weight}
                   onChange={(e) => setWeight(Number(e.target.value))}
-                  className="w-full px-3 py-2 text-xs font-mono bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                  className="w-full px-3.5 py-2.5 text-xs font-mono text-slate-800 neu-inset rounded-xl"
                 />
               </div>
             </div>
 
-            {/* Opsi A - E */}
-            <div className="space-y-2.5">
-              <div className="text-xs font-medium text-slate-700">
-                Pilihan Jawaban (A–E) & Kunci Jawaban
+            {/* Opsi A - E atau Pedoman Essay */}
+            {questionType === 'multiple_choice' ? (
+              <div className="space-y-2.5">
+                <div className="text-xs font-semibold text-slate-600">
+                  Pilihan Jawaban (A–E) & Kunci Jawaban
+                </div>
+                {OPTION_KEYS.map((key) => {
+                  const isCorrect = correctOption === key;
+                  return (
+                    <div key={key} className="flex items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setCorrectOption(key)}
+                        title={`Tandai ${key} sebagai kunci jawaban`}
+                        aria-label={`Tandai ${key} sebagai kunci jawaban`}
+                        className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition-all ${
+                          isCorrect ? 'neu-radio-outer' : 'neu-radio-inner-empty'
+                        }`}
+                      >
+                        {isCorrect && <span className="w-3 h-3 rounded-full neu-radio-dot" />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCorrectOption(key)}
+                        className={`w-8 h-8 rounded-xl flex items-center justify-center text-xs font-bold font-mono shrink-0 ${
+                          isCorrect ? 'cbt-btn-primary' : 'neu-icon-tile text-slate-700'
+                        }`}
+                      >
+                        {key}
+                      </button>
+                      <input
+                        type="text"
+                        value={options[key]}
+                        onChange={(e) =>
+                          setOptions((prev) => ({ ...prev, [key]: e.target.value }))
+                        }
+                        placeholder={`Opsi ${key} (mendukung LaTeX $...$)`}
+                        className="flex-1 px-3.5 py-2 text-xs text-slate-800 placeholder:text-slate-400 neu-inset rounded-xl"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setLatexModalTarget(key)}
+                        className="w-8 h-8 rounded-xl neu-icon-tile inline-flex items-center justify-center text-slate-600 hover:text-slate-900 shrink-0"
+                        title={`Sisipkan rumus LaTeX ke opsi ${key}`}
+                      >
+                        <Calculator className="w-3.5 h-3.5 cbt-text-primary" />
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
-              {OPTION_KEYS.map((key) => (
-                <div key={key} className="flex items-center gap-2">
-                  <input
-                    type="radio"
-                    name="correctOption"
-                    checked={correctOption === key}
-                    onChange={() => setCorrectOption(key)}
-                    title={`Tandai ${key} sebagai kunci jawaban`}
-                    className="text-emerald-600 focus:ring-emerald-600 shrink-0"
-                  />
-                  <span
-                    className={`w-7 h-8 rounded-md flex items-center justify-center text-xs font-bold font-mono shrink-0 ${
-                      correctOption === key
-                        ? 'bg-emerald-600 text-white'
-                        : 'bg-slate-100 text-slate-700'
-                    }`}
-                  >
-                    {key}
-                  </span>
-                  <input
-                    type="text"
-                    value={options[key]}
-                    onChange={(e) =>
-                      setOptions((prev) => ({ ...prev, [key]: e.target.value }))
-                    }
-                    placeholder={`Opsi ${key} (mendukung LaTeX $...$)`}
-                    className="flex-1 px-3 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
-                  />
+            ) : (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-xs font-semibold text-slate-600">
+                    Pedoman Penskoran / Kunci Jawaban Guru (Opsional, hanya tampil saat koreksi guru)
+                  </label>
                   <button
                     type="button"
-                    onClick={() => setLatexModalTarget(key)}
-                    className="p-1.5 text-slate-500 hover:text-blue-700 hover:bg-blue-50 rounded-md transition-colors"
-                    title={`Sisipkan rumus LaTeX ke opsi ${key}`}
+                    onClick={() => setLatexModalTarget('essayKey')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold neu-btn rounded-full"
                   >
-                    <Calculator className="w-3.5 h-3.5" />
+                    <Calculator className="w-3 h-3 cbt-text-primary" />
+                    <span>Rumus LaTeX</span>
                   </button>
                 </div>
-              ))}
-            </div>
+                <textarea
+                  value={essayAnswerKey}
+                  onChange={(e) => setEssayAnswerKey(e.target.value)}
+                  rows={3}
+                  placeholder="Contoh: Poin 10 jika menuliskan rumus turunan dengan benar, poin 10 untuk hasil akhir x = 1 dan x = -1..."
+                  className="w-full px-4 py-3 text-xs text-slate-800 placeholder:text-slate-400 neu-inset rounded-2xl"
+                />
+                <p className="text-[11px] text-slate-500">
+                  Soal Essay akan dijawab siswa dalam kotak uraian dan dinilai secara manual oleh guru di tab <strong>Rekap Nilai</strong>.
+                </p>
+              </div>
+            )}
           </div>
 
           {/* Live KaTeX Preview Pane */}
-          <div className="lg:col-span-5 bg-slate-50 border border-slate-200 rounded-xl p-5 space-y-4">
-            <div className="text-xs font-semibold text-slate-600">
-              Pratinjau Tampilan Siswa (KaTeX)
+          <div className="lg:col-span-5 neu-inset rounded-2xl p-5 space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                Pratinjau Tampilan Siswa (KaTeX)
+              </div>
+              <span className="text-[11px] font-bold cbt-text-primary">
+                {questionType === 'essay' ? 'Essay / Uraian' : 'Pilihan Ganda'}
+              </span>
             </div>
-            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3 min-h-[260px]">
-              <div className="text-sm text-slate-900">
+            <div className="neu-card-sm p-4 space-y-3 min-h-[260px]">
+              <div className="text-sm text-slate-800">
                 {prompt.trim() ? (
                   <MathContent text={prompt} />
                 ) : (
@@ -442,44 +551,60 @@ Bobot: 20`}
                   src={imageUrl.trim()}
                   alt="Pratinjau gambar soal"
                   referrerPolicy="no-referrer"
-                  className="max-h-40 rounded border border-slate-200 object-contain"
+                  className="max-h-40 rounded-xl border border-white/80 object-contain shadow-sm"
                 />
               )}
 
-              <div className="space-y-1.5 pt-2 border-t border-slate-100">
-                {OPTION_KEYS.map((key) =>
-                  options[key].trim() ? (
-                    <div
-                      key={key}
-                      className={`text-xs flex items-start gap-2 px-2.5 py-1.5 rounded ${
-                        correctOption === key
-                          ? 'bg-emerald-50 text-emerald-900 font-medium'
-                          : 'text-slate-700'
-                      }`}
-                    >
-                      <span className="font-mono font-bold">{key}.</span>
-                      <MathContent text={options[key]} />
+              {questionType === 'multiple_choice' ? (
+                <div className="space-y-1.5 pt-2.5 border-t neu-divider">
+                  {OPTION_KEYS.map((key) =>
+                    options[key].trim() ? (
+                      <div
+                        key={key}
+                        className={`text-xs flex items-start gap-2 px-3 py-1.5 rounded-xl ${
+                          correctOption === key
+                            ? 'cbt-soft-active font-semibold text-slate-800'
+                            : 'text-slate-700'
+                        }`}
+                      >
+                        <span className="font-mono font-bold">{key}.</span>
+                        <MathContent text={options[key]} />
+                      </div>
+                    ) : null
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-2.5 pt-2.5 border-t neu-divider">
+                  <div className="neu-inset rounded-xl p-3 text-xs text-slate-400 italic min-h-[72px]">
+                    Kolom jawaban uraian siswa akan tampil di sini saat ujian berlangsung...
+                  </div>
+                  {essayAnswerKey.trim() && (
+                    <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200/70 text-xs text-slate-700 space-y-1">
+                      <div className="font-bold text-amber-800 text-[11px]">
+                        Pedoman Guru (Tersembunyi dari Siswa):
+                      </div>
+                      <MathContent text={essayAnswerKey} />
                     </div>
-                  ) : null
-                )}
-              </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-100">
+        <div className="flex items-center justify-end gap-3 pt-3 border-t neu-divider">
           {editingId && (
             <button
               type="button"
               onClick={resetForm}
-              className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+              className="px-4 py-2 text-xs font-semibold neu-btn rounded-full"
             >
               Batal Edit
             </button>
           )}
           <button
             type="submit"
-            className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-semibold cbt-btn-primary rounded-lg transition-colors"
+            className="inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-bold cbt-btn-primary rounded-full"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>{editingId ? 'Simpan Perubahan Soal' : 'Simpan Soal ke Bank'}</span>
@@ -490,90 +615,122 @@ Bobot: 20`}
       {/* Questions List */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-slate-900">
+          <h3 className="text-sm font-bold text-slate-800">
             Daftar Butir Soal ({subjectQuestions.length})
           </h3>
-          <span className="text-xs text-slate-500 tabular-nums">
+          <span className="text-xs font-semibold text-slate-500 tabular-nums">
             Total Bobot:{' '}
             {subjectQuestions.reduce((acc, q) => acc + q.weight, 0)} poin
           </span>
         </div>
 
         {subjectQuestions.length === 0 ? (
-          <div className="bg-white border border-slate-200 rounded-xl py-10 text-center text-xs text-slate-500">
+          <div className="neu-card py-10 text-center text-xs text-slate-500">
             Belum ada soal pada mata pelajaran ini. Tambahkan manual atau impor file PDF/Word/Excel di atas.
           </div>
         ) : (
-          <div className="space-y-3">
-            {subjectQuestions.map((q, idx) => (
-              <div
-                key={q.id}
-                className="bg-white border border-slate-200 rounded-xl p-5 space-y-3"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
-                  <div className="flex items-center gap-2 text-xs text-slate-500">
-                    <span className="font-bold text-slate-900 tabular-nums">
-                      Soal #{idx + 1}
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span className="tabular-nums">Bobot {q.weight}</span>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-semibold text-emerald-700">
-                      Kunci: {q.correctOption}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => handleEdit(q)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium cbt-text-primary hover:bg-slate-100 rounded-md"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                      <span>Edit</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => deleteQuestion(q.id)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50 rounded-md"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>Hapus</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="text-sm text-slate-900">
-                  <MathContent text={q.prompt} />
-                </div>
-
-                {q.imageUrl && (
-                  <img
-                    src={q.imageUrl}
-                    alt={`Gambar soal ${idx + 1}`}
-                    referrerPolicy="no-referrer"
-                    className="max-h-36 rounded border border-slate-200 object-contain"
-                  />
-                )}
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1">
-                  {OPTION_KEYS.map((key) =>
-                    q.options[key]?.trim() ? (
-                      <div
-                        key={key}
-                        className={`text-xs px-3 py-1.5 rounded-md border flex items-start gap-2 ${
-                          q.correctOption === key
-                            ? 'bg-emerald-50/70 border-emerald-300 text-emerald-900'
-                            : 'bg-slate-50 border-slate-200 text-slate-700'
+          <div className="space-y-4">
+            {subjectQuestions.map((q, idx) => {
+              const essay = isEssayQuestion(q);
+              return (
+                <div
+                  key={q.id}
+                  className="neu-card p-5 space-y-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b neu-divider">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                      <span className="font-bold text-slate-800 tabular-nums">
+                        Soal #{idx + 1}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span
+                        className={`font-bold ${
+                          essay ? 'cbt-text-primary' : 'text-slate-600'
                         }`}
                       >
-                        <span className="font-mono font-bold">{key}.</span>
-                        <MathContent text={q.options[key]} />
+                        {essay ? 'Essay / Uraian' : 'Pilihan Ganda'}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="tabular-nums">Bobot {q.weight}</span>
+                      <span aria-hidden="true">·</span>
+                      {essay ? (
+                        <span className="font-semibold text-amber-700">
+                          Koreksi Manual Guru
+                        </span>
+                      ) : (
+                        <span className="font-bold text-emerald-700">
+                          Kunci: {q.correctOption}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleEdit(q)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold neu-btn rounded-full"
+                      >
+                        <Edit3 className="w-3.5 h-3.5 cbt-text-primary" />
+                        <span>Edit</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteQuestion(q.id)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-rose-700 neu-btn rounded-full"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Hapus</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="text-sm text-slate-800">
+                    <MathContent text={q.prompt} />
+                  </div>
+
+                  {q.imageUrl && (
+                    <img
+                      src={q.imageUrl}
+                      alt={`Gambar soal ${idx + 1}`}
+                      referrerPolicy="no-referrer"
+                      className="max-h-36 rounded-xl border border-white/80 object-contain shadow-sm"
+                    />
+                  )}
+
+                  {essay ? (
+                    q.essayAnswerKey ? (
+                      <div className="p-3.5 neu-inset rounded-2xl text-xs text-slate-700 space-y-1">
+                        <div className="font-bold text-slate-600 text-[11px]">
+                          Pedoman Penskoran Guru:
+                        </div>
+                        <MathContent text={q.essayAnswerKey} />
                       </div>
-                    ) : null
+                    ) : (
+                      <div className="text-xs text-slate-400 italic">
+                        Penilaian manual oleh guru (tanpa pedoman tertulis).
+                      </div>
+                    )
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                      {OPTION_KEYS.map((key) =>
+                        q.options[key]?.trim() ? (
+                          <div
+                            key={key}
+                            className={`text-xs px-3 py-2 rounded-xl flex items-start gap-2 ${
+                              q.correctOption === key
+                                ? 'cbt-soft-active font-semibold text-slate-800'
+                                : 'neu-inset text-slate-700'
+                            }`}
+                          >
+                            <span className="font-mono font-bold">{key}.</span>
+                            <MathContent text={q.options[key]} />
+                          </div>
+                        ) : null
+                      )}
+                    </div>
                   )}
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -581,31 +738,33 @@ Bobot: 20`}
       {/* Import Preview Modal */}
       {importPreview && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 backdrop-blur-xs p-4"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-4xl bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden flex flex-col max-h-[90vh]">
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
+          <div className="w-full max-w-4xl neu-card overflow-hidden flex flex-col max-h-[90vh]">
+            <div className="px-6 py-4 border-b neu-divider flex items-center justify-between gap-4">
               <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  {importPreview.result.sourceType === 'excel' ? (
-                    <FileSpreadsheet className="w-4 h-4 text-emerald-700 shrink-0" />
-                  ) : (
-                    <FileText className="w-4 h-4 cbt-text-primary shrink-0" />
-                  )}
-                  <h3 className="text-base font-bold text-slate-900 truncate">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-8 h-8 rounded-xl neu-icon-tile inline-flex items-center justify-center shrink-0">
+                    {importPreview.result.sourceType === 'excel' ? (
+                      <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
+                    ) : (
+                      <FileText className="w-4 h-4 cbt-text-primary" />
+                    )}
+                  </span>
+                  <h3 className="text-base font-bold text-slate-800 truncate">
                     Pratinjau Impor Soal — {importPreview.fileName}
                   </h3>
                 </div>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-xs text-slate-500 mt-1">
                   Terdeteksi {importPreview.drafts.length} butir soal. Periksa kunci jawaban dan bobot sebelum menyimpan.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setImportPreview(null)}
-                className="p-2 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100"
+                className="w-9 h-9 rounded-full neu-btn inline-flex items-center justify-center text-slate-500 hover:text-slate-800 shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -613,13 +772,13 @@ Bobot: 20`}
 
             <div className="p-6 overflow-y-auto space-y-4">
               {importPreview.result.warnings.length > 0 && (
-                <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-lg space-y-1">
+                <div className="p-3.5 neu-inset rounded-2xl space-y-1">
                   {importPreview.result.warnings.map((w, i) => (
                     <div
                       key={i}
-                      className="flex items-start gap-2 text-xs text-amber-900"
+                      className="flex items-start gap-2 text-xs font-medium text-amber-800"
                     >
-                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
                       <span>{w}</span>
                     </div>
                   ))}
@@ -632,24 +791,22 @@ Bobot: 20`}
                     Tidak ada soal terstruktur yang berhasil diekstrak dari file ini.
                   </p>
                   {importPreview.result.rawExtractedText && (
-                    <pre className="text-left p-3 bg-slate-50 border border-slate-200 rounded text-[11px] font-mono max-h-48 overflow-y-auto">
+                    <pre className="text-left p-3.5 neu-inset rounded-2xl text-[11px] font-mono max-h-48 overflow-y-auto text-slate-700">
                       {importPreview.result.rawExtractedText.slice(0, 1200)}
                     </pre>
                   )}
                 </div>
               ) : (
-                <div className="space-y-3">
+                <div className="space-y-3.5">
                   {importPreview.drafts.map((draft, idx) => (
                     <div
                       key={draft.id}
-                      className={`p-4 rounded-xl border space-y-3 ${
-                        draft.selected
-                          ? 'bg-white border-slate-300'
-                          : 'bg-slate-50 border-slate-200 opacity-60'
+                      className={`p-4 rounded-2xl space-y-3 transition-opacity ${
+                        draft.selected ? 'neu-card-sm' : 'neu-inset opacity-60'
                       }`}
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-3 pb-2 border-b border-slate-100">
-                        <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-900 cursor-pointer">
+                      <div className="flex flex-wrap items-center justify-between gap-3 pb-2.5 border-b neu-divider">
+                        <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
                           <input
                             type="checkbox"
                             checked={draft.selected}
@@ -673,35 +830,61 @@ Bobot: 20`}
                           <span>Soal #{idx + 1}</span>
                         </label>
 
-                        <div className="flex items-center gap-3">
+                        <div className="flex flex-wrap items-center gap-3">
                           <label className="inline-flex items-center gap-1.5 text-xs text-slate-600">
-                            <span>Kunci:</span>
+                            <span>Jenis:</span>
                             <select
-                              value={draft.correctOption}
+                              value={draft.questionType}
                               onChange={(e) => {
-                                const val = e.target.value as OptionKey;
+                                const qt = e.target.value as QuestionType;
                                 setImportPreview((prev) =>
                                   prev
                                     ? {
                                         ...prev,
                                         drafts: prev.drafts.map((d) =>
-                                          d.id === draft.id
-                                            ? { ...d, correctOption: val }
-                                            : d
+                                          d.id === draft.id ? { ...d, questionType: qt } : d
                                         ),
                                       }
                                     : null
                                 );
                               }}
-                              className="px-2 py-1 text-xs font-mono font-bold bg-slate-50 border border-slate-300 rounded"
+                              className="px-2.5 py-1 text-xs font-semibold text-slate-800 neu-inset rounded-lg"
                             >
-                              {OPTION_KEYS.map((k) => (
-                                <option key={k} value={k}>
-                                  {k}
-                                </option>
-                              ))}
+                              <option value="multiple_choice">Pilihan Ganda</option>
+                              <option value="essay">Essay</option>
                             </select>
                           </label>
+
+                          {draft.questionType !== 'essay' && (
+                            <label className="inline-flex items-center gap-1.5 text-xs text-slate-600">
+                              <span>Kunci:</span>
+                              <select
+                                value={draft.correctOption}
+                                onChange={(e) => {
+                                  const val = e.target.value as OptionKey;
+                                  setImportPreview((prev) =>
+                                    prev
+                                      ? {
+                                          ...prev,
+                                          drafts: prev.drafts.map((d) =>
+                                            d.id === draft.id
+                                              ? { ...d, correctOption: val }
+                                              : d
+                                          ),
+                                        }
+                                      : null
+                                  );
+                                }}
+                                className="px-2.5 py-1 text-xs font-mono font-bold text-slate-800 neu-inset rounded-lg"
+                              >
+                                {OPTION_KEYS.map((k) => (
+                                  <option key={k} value={k}>
+                                    {k}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          )}
 
                           <label className="inline-flex items-center gap-1.5 text-xs text-slate-600">
                             <span>Bobot:</span>
@@ -723,41 +906,55 @@ Bobot: 20`}
                                     : null
                                 );
                               }}
-                              className="w-16 px-2 py-1 text-xs font-mono bg-slate-50 border border-slate-300 rounded"
+                              className="w-16 px-2.5 py-1 text-xs font-mono text-slate-800 neu-inset rounded-lg"
                             />
                           </label>
                         </div>
                       </div>
 
-                      <div className="text-sm text-slate-900">
+                      <div className="text-sm text-slate-800">
                         <MathContent text={draft.prompt} />
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                        {OPTION_KEYS.map((k) =>
-                          draft.options[k]?.trim() ? (
-                            <div
-                              key={k}
-                              className={`text-xs px-2.5 py-1.5 rounded border flex items-start gap-2 ${
-                                draft.correctOption === k
-                                  ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
-                                  : 'bg-slate-50 border-slate-200 text-slate-700'
-                              }`}
-                            >
-                              <span className="font-mono font-bold">{k}.</span>
-                              <MathContent text={draft.options[k]} />
+                      {draft.questionType === 'essay' ? (
+                        <div className="p-3 neu-inset rounded-xl text-xs text-slate-600">
+                          <span className="font-bold cbt-text-primary">Soal Essay</span>
+                          {draft.essayAnswerKey ? (
+                            <div className="mt-1">
+                              <span className="font-semibold">Pedoman: </span>
+                              <MathContent text={draft.essayAnswerKey} />
                             </div>
-                          ) : null
-                        )}
-                      </div>
+                          ) : (
+                            <span> · Dinilai secara manual oleh guru</span>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {OPTION_KEYS.map((k) =>
+                            draft.options[k]?.trim() ? (
+                              <div
+                                key={k}
+                                className={`text-xs px-3 py-1.5 rounded-xl flex items-start gap-2 ${
+                                  draft.correctOption === k
+                                    ? 'cbt-soft-active font-semibold text-slate-800'
+                                    : 'neu-inset text-slate-700'
+                                }`}
+                              >
+                                <span className="font-mono font-bold">{k}.</span>
+                                <MathContent text={draft.options[k]} />
+                              </div>
+                            ) : null
+                          )}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
               )}
             </div>
 
-            <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
-              <span className="text-xs text-slate-600 tabular-nums">
+            <div className="px-6 py-4 border-t neu-divider flex items-center justify-between gap-3">
+              <span className="text-xs font-semibold text-slate-600 tabular-nums">
                 {importPreview.drafts.filter((d) => d.selected).length} dari{' '}
                 {importPreview.drafts.length} soal dipilih
               </span>
@@ -765,7 +962,7 @@ Bobot: 20`}
                 <button
                   type="button"
                   onClick={() => setImportPreview(null)}
-                  className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-100"
+                  className="px-4 py-2 text-xs font-semibold neu-btn rounded-full"
                 >
                   Batal
                 </button>
@@ -775,7 +972,7 @@ Bobot: 20`}
                   disabled={
                     importPreview.drafts.filter((d) => d.selected).length === 0
                   }
-                  className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-semibold cbt-btn-primary rounded-lg disabled:opacity-45 transition-colors"
+                  className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold cbt-btn-primary rounded-full disabled:opacity-45"
                 >
                   <Check className="w-3.5 h-3.5" />
                   <span>

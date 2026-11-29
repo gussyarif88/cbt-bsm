@@ -30,16 +30,16 @@ class AppErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen flex items-center justify-center bg-slate-50 p-6">
-          <div className="max-w-md w-full bg-white border border-slate-200 rounded-xl p-6 space-y-3">
-            <div className="text-sm font-bold text-slate-900">
+        <div className="min-h-screen flex items-center justify-center bg-[#EBEEF2] p-6">
+          <div className="max-w-md w-full neu-card p-6 space-y-3">
+            <div className="text-sm font-bold text-slate-800">
               Gagal Memuat Antarmuka
             </div>
             <p className="text-xs text-rose-700 font-mono">{this.state.message}</p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg"
+              className="px-4 py-2 text-xs font-semibold cbt-btn-primary rounded-full"
             >
               Muat Ulang Halaman
             </button>
@@ -76,17 +76,17 @@ const CbtShell: React.FC = () => {
 
   return (
     <div
-      className="min-h-screen flex flex-col text-slate-900"
+      className="min-h-screen flex flex-col text-slate-700"
       style={getBackgroundWrapperStyle(state.schoolProfile)}
     >
       {/* Top Bar Contract: 3 zones separated by gap-8 */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-slate-200 px-4 sm:px-8 py-3.5">
+      <header className="sticky top-0 z-30 neu-bar px-4 sm:px-8 py-3.5">
         <div className="max-w-[1440px] mx-auto flex items-center justify-between gap-8">
           {/* Zone 1: Single-line Wordmark */}
           <button
             type="button"
             onClick={() => setRoute('student')}
-            className="text-base sm:text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 text-left font-display"
+            className="text-base sm:text-lg font-bold tracking-tight text-slate-800 whitespace-nowrap shrink-0 text-left font-display"
           >
             CBT Sekolah Anti-Curang
           </button>
@@ -99,7 +99,7 @@ const CbtShell: React.FC = () => {
               className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
                 route === 'student'
                   ? 'cbt-nav-active font-semibold'
-                  : 'border-transparent text-slate-600 hover:text-slate-900'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
               }`}
             >
               Portal Siswa
@@ -110,7 +110,7 @@ const CbtShell: React.FC = () => {
               className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
                 route === 'admin'
                   ? 'cbt-nav-active font-semibold'
-                  : 'border-transparent text-slate-600 hover:text-slate-900'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
               }`}
             >
               Admin Proktor
@@ -133,7 +133,7 @@ const CbtShell: React.FC = () => {
       </header>
 
       {/* Mobile Compact Network Indicator */}
-      <div className="md:hidden bg-white border-b border-slate-200 px-4 py-2 flex items-center justify-between">
+      <div className="md:hidden neu-bar px-4 py-2 flex items-center justify-between">
         <NetworkStatusBanner
           isOnline={isOnline}
           pendingCount={state.syncQueue.length}
@@ -171,14 +171,12 @@ const CbtShell: React.FC = () => {
         )}
       </main>
 
-      <footer className="border-t border-slate-200 bg-white/95 backdrop-blur-sm px-4 sm:px-8 py-4">
+      <footer className="neu-footer px-4 sm:px-8 py-4">
         <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
           <span>
             {state.schoolProfile.schoolName} · Tahun Ajaran{' '}
             {state.schoolProfile.academicYear}
           </span>
-
-          <span>Local-First (IndexedDB) & Supabase Cloud</span>
         </div>
       </footer>
     </div>

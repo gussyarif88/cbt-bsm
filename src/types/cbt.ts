@@ -1,6 +1,14 @@
 export type OptionKey = 'A' | 'B' | 'C' | 'D' | 'E';
 
-export type ThemePaletteId = 'cobalt' | 'emerald' | 'indigo' | 'slate' | 'crimson';
+export type QuestionType = 'multiple_choice' | 'essay';
+
+export type ThemePaletteId =
+  | 'amber'
+  | 'cobalt'
+  | 'emerald'
+  | 'indigo'
+  | 'slate'
+  | 'crimson';
 
 export type BackgroundStyleId =
   | 'slate'
@@ -47,10 +55,12 @@ export interface Question {
   id: string;
   subjectId: string;
   orderIndex: number;
+  questionType?: QuestionType;
   prompt: string;
   imageUrl?: string;
   options: Record<OptionKey, string>;
   correctOption: OptionKey;
+  essayAnswerKey?: string;
   weight: number;
   updatedAt: string;
 }
@@ -75,6 +85,9 @@ export interface ExamSession {
   submittedAt?: string;
   status: ExamSessionStatus;
   answers: Record<string, OptionKey>;
+  essayAnswers?: Record<string, string>;
+  essayScores?: Record<string, number>;
+  essayFeedback?: Record<string, string>;
   doubtfulQuestionIds: string[];
   violations: ViolationLog[];
   score: number;

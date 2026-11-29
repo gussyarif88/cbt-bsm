@@ -17,9 +17,9 @@ export const INITIAL_DATABASE_STATE: DatabaseState = {
     kkm: 75,
     adminPassword: 'admin123',
     logoUrl: SCHOOL_CREST_IMAGE,
-    themePalette: 'cobalt',
+    themePalette: 'amber',
     backgroundStyle: 'slate',
-    backgroundColor: '#f8fafc',
+    backgroundColor: '#EBEEF2',
     updatedAt: nowIso,
   },
   students: [
@@ -120,7 +120,7 @@ export const INITIAL_DATABASE_STATE: DatabaseState = {
         E: '$18$',
       },
       correctOption: 'A',
-      weight: 20,
+      weight: 16,
       updatedAt: nowIso,
     },
     {
@@ -137,7 +137,7 @@ export const INITIAL_DATABASE_STATE: DatabaseState = {
         E: '$12$',
       },
       correctOption: 'D',
-      weight: 20,
+      weight: 16,
       updatedAt: nowIso,
     },
     {
@@ -154,7 +154,7 @@ export const INITIAL_DATABASE_STATE: DatabaseState = {
         E: '$36$',
       },
       correctOption: 'B',
-      weight: 20,
+      weight: 16,
       updatedAt: nowIso,
     },
     {
@@ -171,7 +171,7 @@ export const INITIAL_DATABASE_STATE: DatabaseState = {
         E: '$2x \\sin(3x^2 + 1)$',
       },
       correctOption: 'B',
-      weight: 20,
+      weight: 16,
       updatedAt: nowIso,
     },
     {
@@ -188,6 +188,26 @@ export const INITIAL_DATABASE_STATE: DatabaseState = {
         E: '$26$',
       },
       correctOption: 'C',
+      weight: 16,
+      updatedAt: nowIso,
+    },
+    {
+      id: 'q-mat-6',
+      subjectId: 'subj-mat',
+      orderIndex: 6,
+      questionType: 'essay',
+      prompt:
+        'Tentukan titik stasioner dan jenisnya (maksimum atau minimum lokal) dari fungsi $h(x) = x^3 - 3x + 2$ dengan menuliskan langkah penyelesaiannya!',
+      options: {
+        A: '',
+        B: '',
+        C: '',
+        D: '',
+        E: '',
+      },
+      correctOption: 'A',
+      essayAnswerKey:
+        'Turunan pertama $h\'(x) = 3x^2 - 3 = 0 \\Rightarrow x = \\pm 1$. Dengan uji turunan kedua $h\'\'(x) = 6x$: titik $(-1, 4)$ maksimum lokal dan $(1, 0)$ minimum lokal.',
       weight: 20,
       updatedAt: nowIso,
     },

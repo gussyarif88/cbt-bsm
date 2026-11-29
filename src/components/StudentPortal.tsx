@@ -10,6 +10,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { useCbt } from '../context/CbtContext';
+import { getSessionEssayStatus } from '../lib/scoring';
 import { ExamSession, Student, Subject } from '../types/cbt';
 
 interface StudentPortalProps {
@@ -60,6 +61,12 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onEnterExam }) => 
     ? getStudentSessionForSubject(selectedSubject.id)
     : undefined;
 
+  const selectedEssayStatus = useMemo(() => {
+    if (!selectedSession || !selectedSubject) return null;
+    const qs = state.questions.filter((q) => q.subjectId === selectedSubject.id);
+    return getSessionEssayStatus(selectedSession, qs);
+  }, [selectedSession, selectedSubject, state.questions]);
+
   const handleStartExam = async () => {
     if (!verifiedStudent || !selectedSubject) return;
     if (
@@ -94,21 +101,23 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onEnterExam }) => 
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 lg:py-10">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Kolom Kiri: Identitas Sekolah & Verifikasi Otomatis Peserta */}
-        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-6 sm:p-7">
-          <div className="flex items-center gap-3.5 pb-5 border-b border-slate-100">
+        <div className="lg:col-span-5 neu-card p-6 sm:p-7">
+          <div className="flex items-center gap-3.5 pb-5 border-b neu-divider">
             {state.schoolProfile.logoUrl ? (
-              <img
-                src={state.schoolProfile.logoUrl}
-                alt={`Logo ${state.schoolProfile.schoolName}`}
-                referrerPolicy="no-referrer"
-                className="w-12 h-12 rounded-lg object-contain border border-slate-200 bg-slate-50 p-0.5 shrink-0"
-                onError={(e) => {
-                  (e.currentTarget as HTMLImageElement).style.display = 'none';
-                }}
-              />
+              <div className="neu-icon-tile w-14 h-14 rounded-2xl p-1 flex items-center justify-center shrink-0 overflow-hidden">
+                <img
+                  src={state.schoolProfile.logoUrl}
+                  alt={`Logo ${state.schoolProfile.schoolName}`}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-contain rounded-xl"
+                  onError={(e) => {
+                    (e.currentTarget as HTMLImageElement).style.display = 'none';
+                  }}
+                />
+              </div>
             ) : null}
             <div className="min-w-0">
-              <h1 className="text-lg font-bold text-slate-900 truncate">
+              <h1 className="text-lg font-bold text-slate-800 truncate">
                 {state.schoolProfile.schoolName}
               </h1>
               <div className="flex items-center gap-2 text-xs text-slate-500 mt-0.5">
@@ -121,7 +130,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onEnterExam }) => 
 
           <div className="pt-5 space-y-4">
             <div>
-              <h2 className="text-base font-semibold text-slate-900">
+              <h2 className="text-sm font-bold tracking-wide text-slate-700">
                 Verifikasi Peserta Ujian
               </h2>
               <p className="text-xs text-slate-500 mt-1">
@@ -132,35 +141,40 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onEnterExam }) => 
             <div>
               <label
                 htmlFor="participant-number-input"
-                className="block text-xs font-medium text-slate-700 mb-1.5"
+                className="block text-xs font-semibold text-slate-600 mb-2"
               >
                 Nomor Peserta Ujian
               </label>
-              <input
-                id="participant-number-input"
-                type="text"
-                value={participantInput}
-                onChange={(e) => {
-                  setParticipantInput(e.target.value);
-                  setFullscreenNote(null);
-                }}
-                placeholder="Masukkan nomor peserta ujian"
-                className="w-full px-3.5 py-2.5 text-sm font-mono uppercase tracking-wide bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white transition-colors"
-                autoComplete="off"
-              />
+              <div className="flex items-center gap-3">
+                <div className="neu-icon-tile w-11 h-11 rounded-xl flex items-center justify-center shrink-0">
+                  <UserCheck className="w-4 h-4 cbt-text-primary" />
+                </div>
+                <input
+                  id="participant-number-input"
+                  type="text"
+                  value={participantInput}
+                  onChange={(e) => {
+                    setParticipantInput(e.target.value);
+                    setFullscreenNote(null);
+                  }}
+                  placeholder="Masukkan nomor peserta ujian"
+                  className="flex-1 px-4 py-2.5 text-sm font-mono uppercase tracking-wide neu-inset rounded-xl text-slate-800 placeholder:text-slate-400"
+                  autoComplete="off"
+                />
+              </div>
             </div>
 
             {/* Hasil Verifikasi Otomatis */}
             {verifiedStudent && (
-              <div className="p-4 bg-emerald-50/70 border border-emerald-200 rounded-lg space-y-1.5">
-                <div className="flex items-center gap-2 text-xs font-semibold text-emerald-800">
-                  <UserCheck className="w-4 h-4 shrink-0" />
+              <div className="neu-card-sm p-4 space-y-1.5 border border-emerald-200/70">
+                <div className="flex items-center gap-2 text-xs font-semibold text-emerald-700">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>Peserta Terdaftar & Terverifikasi</span>
                 </div>
-                <div className="text-base font-bold text-slate-900">
+                <div className="text-base font-bold text-slate-800">
                   {verifiedStudent.fullName}
                 </div>
-                <div className="flex items-center gap-2 text-xs text-slate-600 font-mono">
+                <div className="flex items-center gap-2 text-xs text-slate-500 font-mono">
                   <span>{verifiedStudent.participantNumber}</span>
                   <span aria-hidden="true">·</span>
                   <span className="font-sans">Kelas {verifiedStudent.className}</span>
@@ -169,13 +183,13 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onEnterExam }) => 
             )}
 
             {isNotFound && (
-              <div className="p-4 bg-rose-50 border border-rose-200 rounded-lg flex items-start gap-2.5">
+              <div className="neu-card-sm p-4 flex items-start gap-2.5 border border-rose-200/80">
                 <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                 <div>
-                  <div className="text-xs font-semibold text-rose-800">
+                  <div className="text-xs font-semibold text-rose-700">
                     Nomor Ujian Tidak Terdaftar
                   </div>
-                  <p className="text-xs text-rose-700 mt-0.5">
+                  <p className="text-xs text-rose-600 mt-0.5">
                     Nomor peserta <span className="font-mono font-semibold">{normalizedInput}</span> tidak ditemukan. Periksa kembali kartu ujian atau hubungi Proktor.
                   </p>
                 </div>
@@ -183,12 +197,14 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onEnterExam }) => 
             )}
 
             {/* Tata Tertib & Protokol Anti-Curang */}
-            <div className="pt-3 border-t border-slate-100">
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-800 mb-2">
-                <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0" />
+            <div className="pt-4 border-t neu-divider">
+              <div className="flex items-center gap-2.5 text-xs font-semibold text-slate-700 mb-2.5">
+                <span className="neu-icon-tile w-7 h-7 rounded-lg inline-flex items-center justify-center shrink-0">
+                  <ShieldAlert className="w-3.5 h-3.5 cbt-text-primary" />
+                </span>
                 <span>Protokol Keamanan Ruang Ujian</span>
               </div>
-              <ul className="text-xs text-slate-600 space-y-1.5 list-disc pl-4">
+              <ul className="text-xs text-slate-600 space-y-1.5 list-disc pl-5">
                 <li>Ujian wajib dijalankan dalam mode Layar Penuh (Full-Screen).</li>
                 <li>Meninggalkan tab atau jendela browser lebih dari 5 detik dicatat sebagai pelanggaran.</li>
                 <li>Pada pelanggaran ke-3, ujian dihentikan otomatis (Auto-Submit) dan akun terkunci.</li>
@@ -199,25 +215,27 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onEnterExam }) => 
         </div>
 
         {/* Kolom Kanan: Pemilihan Mata Pelajaran Ujian Dinamis */}
-        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-6 sm:p-7">
-          <div className="flex items-center justify-between gap-4 pb-4 border-b border-slate-100">
+        <div className="lg:col-span-7 neu-card p-6 sm:p-7">
+          <div className="flex items-center justify-between gap-4 pb-4 border-b neu-divider">
             <div>
-              <h2 className="text-base font-semibold text-slate-900">
+              <h2 className="text-base font-bold text-slate-800">
                 Daftar Mata Pelajaran Ujian Aktif
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
                 Pilih jadwal ujian yang tersedia untuk mulai mengerjakan soal.
               </p>
             </div>
-            <span className="text-xs font-medium text-slate-500 tabular-nums whitespace-nowrap">
+            <span className="text-xs font-semibold text-slate-500 tabular-nums whitespace-nowrap">
               {activeSubjects.length} Ujian Aktif
             </span>
           </div>
 
           {activeSubjects.length === 0 ? (
             <div className="py-12 text-center">
-              <BookOpen className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-              <div className="text-sm font-medium text-slate-700">
+              <div className="neu-icon-tile w-12 h-12 rounded-2xl mx-auto mb-3 flex items-center justify-center">
+                <BookOpen className="w-5 h-5 text-slate-400" />
+              </div>
+              <div className="text-sm font-semibold text-slate-700">
                 Belum Ada Ujian yang Diaktifkan
               </div>
               <p className="text-xs text-slate-500 mt-1">
@@ -225,15 +243,17 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onEnterExam }) => 
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-slate-100 mt-2">
+            <div className="divide-y neu-divider mt-2">
               {activeSubjects.map((subject) => {
-                const questionCount = state.questions.filter(
+                const subjectQuestions = state.questions.filter(
                   (q) => q.subjectId === subject.id
-                ).length;
+                );
+                const questionCount = subjectQuestions.length;
                 const session = getStudentSessionForSubject(subject.id);
+                const essayStatus = session
+                  ? getSessionEssayStatus(session, subjectQuestions)
+                  : null;
                 const isSelected = selectedSubjectId === subject.id;
-                const isFinished =
-                  session?.status === 'submitted' || session?.status === 'locked';
 
                 return (
                   <button
@@ -243,41 +263,59 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onEnterExam }) => 
                       setSelectedSubjectId(subject.id);
                       setFullscreenNote(null);
                     }}
-                    className={`w-full text-left py-4 px-4 -mx-2 sm:mx-0 rounded-lg transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                    className={`w-full text-left py-4 px-4 my-1.5 rounded-2xl transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                       isSelected
-                        ? 'cbt-soft-active border'
-                        : 'hover:bg-slate-50'
+                        ? 'cbt-soft-active'
+                        : 'hover:bg-white/40'
                     }`}
                   >
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex items-center gap-2 text-xs text-slate-500">
-                        <span className="font-mono font-semibold text-slate-700">
-                          {subject.code}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span className="inline-flex items-center gap-1 tabular-nums">
-                          <Clock className="w-3.5 h-3.5" />
-                          {subject.durationMinutes} Menit
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span className="tabular-nums">{questionCount} Soal</span>
+                    <div className="flex items-start gap-3.5 min-w-0">
+                      {/* Tactile Circular Radio Indicator */}
+                      <span className="neu-radio-outer w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-0.5">
+                        {isSelected ? (
+                          <span className="neu-radio-dot w-3.5 h-3.5 rounded-full" />
+                        ) : (
+                          <span className="neu-radio-inner-empty w-3.5 h-3.5 rounded-full" />
+                        )}
+                      </span>
+
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex items-center gap-2 text-xs text-slate-500">
+                          <span className="font-mono font-semibold text-slate-700">
+                            {subject.code}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span className="inline-flex items-center gap-1 tabular-nums">
+                            <Clock className="w-3.5 h-3.5" />
+                            {subject.durationMinutes} Menit
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span className="tabular-nums">{questionCount} Soal</span>
+                        </div>
+                        <div className="text-sm font-semibold text-slate-800">
+                          {subject.name}
+                        </div>
+                        {subject.description && (
+                          <p className="text-xs text-slate-500 line-clamp-1">
+                            {subject.description}
+                          </p>
+                        )}
                       </div>
-                      <div className="text-sm font-semibold text-slate-900">
-                        {subject.name}
-                      </div>
-                      {subject.description && (
-                        <p className="text-xs text-slate-500 line-clamp-1">
-                          {subject.description}
-                        </p>
-                      )}
                     </div>
 
-                    <div className="shrink-0 flex items-center gap-2">
+                    <div className="shrink-0 flex items-center gap-2 pl-10 sm:pl-0">
                       {session?.status === 'submitted' && (
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
-                          <CheckCircle2 className="w-4 h-4" />
-                          Selesai ({session.percentage.toFixed(0)})
-                        </span>
+                        essayStatus?.needsManualGrading ? (
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700">
+                            <Clock className="w-4 h-4" />
+                            Menunggu Koreksi Essay
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
+                            <CheckCircle2 className="w-4 h-4" />
+                            Selesai ({(essayStatus?.percentage ?? session.percentage).toFixed(0)})
+                          </span>
+                        )
                       )}
                       {session?.status === 'locked' && (
                         <span className="inline-flex items-center gap-1 text-xs font-semibold text-rose-700">
@@ -291,7 +329,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onEnterExam }) => 
                         </span>
                       )}
                       {!session && verifiedStudent && (
-                        <span className="text-xs font-medium text-blue-700">
+                        <span className="text-xs font-semibold cbt-text-primary">
                           Siap Dikerjakan
                         </span>
                       )}
@@ -303,13 +341,13 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onEnterExam }) => 
           )}
 
           {fullscreenNote && (
-            <div className="mt-4 p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700">
+            <div className="mt-4 p-3 neu-card-sm border border-rose-200 text-xs text-rose-700">
               {fullscreenNote}
             </div>
           )}
 
           {selectedSession?.status === 'locked' && (
-            <div className="mt-4 p-4 bg-rose-50 border border-rose-200 rounded-lg flex items-start gap-2.5">
+            <div className="mt-4 p-4 neu-card-sm border border-rose-200 flex items-start gap-2.5">
               <Lock className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
               <div className="text-xs text-rose-800">
                 <span className="font-semibold block">Sesi Ujian Terkunci</span>
@@ -319,16 +357,45 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onEnterExam }) => 
           )}
 
           {selectedSession?.status === 'submitted' && (
-            <div className="mt-4 p-4 bg-emerald-50 border border-emerald-200 rounded-lg flex items-start gap-2.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-              <div className="text-xs text-emerald-900">
-                <span className="font-semibold block">Ujian Sudah Dikumpulkan</span>
-                Nilai Anda: <span className="font-mono font-bold tabular-nums">{selectedSession.percentage.toFixed(1)}</span> ({selectedSession.score}/{selectedSession.maxScore} poin).
+            selectedEssayStatus?.needsManualGrading ? (
+              <div className="mt-4 p-4 neu-card-sm border border-amber-200 flex items-start gap-2.5">
+                <Clock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <div className="text-xs text-amber-900">
+                  <span className="font-semibold block">
+                    Ujian Sudah Dikumpulkan · Menunggu Koreksi Guru
+                  </span>
+                  {selectedEssayStatus.pgMaxScore > 0 ? (
+                    <>
+                      Skor PG sementara:{' '}
+                      <span className="font-mono font-bold tabular-nums">
+                        {selectedEssayStatus.pgScore}/{selectedEssayStatus.pgMaxScore} poin
+                      </span>
+                      . Nilai akhir akan tampil setelah guru menilai {selectedEssayStatus.totalEssay} soal essay.
+                    </>
+                  ) : (
+                    <>
+                      Jawaban essay Anda telah tersimpan. Nilai akhir akan tampil setelah guru selesai memeriksa.
+                    </>
+                  )}
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="mt-4 p-4 neu-card-sm border border-emerald-200 flex items-start gap-2.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <div className="text-xs text-emerald-900">
+                  <span className="font-semibold block">Ujian Sudah Dikumpulkan</span>
+                  Nilai Anda:{' '}
+                  <span className="font-mono font-bold tabular-nums">
+                    {(selectedEssayStatus?.percentage ?? selectedSession.percentage).toFixed(1)}
+                  </span>{' '}
+                  ({selectedEssayStatus?.score ?? selectedSession.score}/
+                  {selectedEssayStatus?.maxScore ?? selectedSession.maxScore} poin).
+                </div>
+              </div>
+            )
           )}
 
-          <div className="mt-6 pt-5 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="mt-6 pt-5 border-t neu-divider flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="text-xs text-slate-500">
               {!verifiedStudent
                 ? 'Langkah 1: Verifikasi Nomor Peserta terlebih dahulu.'
@@ -346,7 +413,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onEnterExam }) => 
                 selectedSession?.status === 'submitted' ||
                 selectedSession?.status === 'locked'
               }
-              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold cbt-btn-primary rounded-lg transition-colors disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
+              className="inline-flex items-center justify-center gap-2 px-6 py-2.5 text-sm font-semibold cbt-btn-primary rounded-full disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap shrink-0"
             >
               <span>
                 {selectedSession?.status === 'in_progress'

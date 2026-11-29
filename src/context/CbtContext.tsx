@@ -12,6 +12,7 @@ import {
   subscribeToCloudChanges,
 } from '../lib/supabaseSync';
 import { applyThemePalette } from '../lib/themePalettes';
+import { clampEssayScore, computeSessionTotals, isEssayQuestion } from '../lib/scoring';
 import {
   DatabaseState,
   ExamSession,
@@ -47,6 +48,12 @@ interface CbtContextValue {
   deleteQuestion: (questionId: string) => void;
   startOrResumeSession: (student: Student, subject: Subject) => ExamSession;
   saveAnswerLocalFirst: (sessionId: string, questionId: string, option: OptionKey) => void;
+  saveEssayAnswerLocalFirst: (sessionId: string, questionId: string, text: string) => void;
+  gradeEssayAnswers: (
+    sessionId: string,
+    essayScores: Record<string, number>,
+    essayFeedback?: Record<string, string>
+  ) => void;
   toggleDoubtfulLocalFirst: (sessionId: string, questionId: string) => void;
   recordViolationLocalFirst: (sessionId: string, reason: string, awaySeconds?: number) => ExamSession | null;
   submitExamSession: (
@@ -60,14 +67,14 @@ const CbtContext = createContext<CbtContextValue | null>(null);
 
 function computeSessionScore(
   answers: Record<string, OptionKey>,
+  essayScores: Record<string, number> | undefined,
   questions: Question[]
 ): { score: number; maxScore: number; percentage: number } {
-  const maxScore = questions.reduce((sum, q) => sum + (q.weight || 1), 0);
-  if (maxScore === 0) return { score: 0, maxScore: 0, percentage: 0 };
-  const score = questions.reduce((sum, q) => {
-    return answers[q.id] === q.correctOption ? sum + (q.weight || 1) : sum;
-  }, 0);
-  const percentage = Math.round((score / maxScore) * 1000) / 10;
+  const { score, maxScore, percentage } = computeSessionTotals(
+    answers,
+    essayScores,
+    questions
+  );
   return { score, maxScore, percentage };
 }
 
@@ -105,7 +112,7 @@ export const CbtProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Apply selected theme palette CSS variables globally
   useEffect(() => {
-    applyThemePalette(state.schoolProfile.themePalette ?? 'cobalt');
+    applyThemePalette(state.schoolProfile.themePalette ?? 'amber');
   }, [state.schoolProfile.themePalette]);
 
   const commitState = useCallback((updater: (prev: DatabaseState) => DatabaseState) => {
@@ -153,6 +160,7 @@ export const CbtProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     ) {
       return;
     }
+    const sentAtById = new Map(current.syncQueue.map((q) => [q.id, q.createdAt]));
     setIsSyncing(true);
     try {
       const { syncedIds, errors } = await processSyncQueue(current);
@@ -160,7 +168,11 @@ export const CbtProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         commitState((prev) => ({
           ...prev,
           syncQueue: prev.syncQueue
-            .filter((item) => !syncedIds.includes(item.id))
+            .filter((item) => {
+              if (!syncedIds.includes(item.id)) return true;
+              // Keep item if it was modified again while sync was in-flight
+              return sentAtById.get(item.id) !== item.createdAt;
+            })
             .map((item) =>
               errors[item.id]
                 ? { ...item, attempts: item.attempts + 1, lastError: errors[item.id] }
@@ -454,10 +466,12 @@ export const CbtProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         id,
         subjectId: question.subjectId,
         orderIndex: question.orderIndex,
+        questionType: question.questionType ?? 'multiple_choice',
         prompt: question.prompt,
         imageUrl: question.imageUrl?.trim() || undefined,
         options: question.options,
         correctOption: question.correctOption,
+        essayAnswerKey: question.essayAnswerKey?.trim() || undefined,
         weight: Math.max(1, Number(question.weight) || 10),
         updatedAt: now,
       };
@@ -496,10 +510,12 @@ export const CbtProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             id,
             subjectId,
             orderIndex: existingMaxOrder + idx + 1,
+            questionType: d.questionType ?? 'multiple_choice',
             prompt: d.prompt,
             imageUrl: d.imageUrl?.trim() || undefined,
             options: d.options,
             correctOption: d.correctOption,
+            essayAnswerKey: d.essayAnswerKey?.trim() || undefined,
             weight: Math.max(1, Number(d.weight) || 20),
             updatedAt: now,
           };
@@ -552,6 +568,9 @@ export const CbtProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         startedAt: now,
         status: 'in_progress',
         answers: {},
+        essayAnswers: {},
+        essayScores: {},
+        essayFeedback: {},
         doubtfulQuestionIds: [],
         violations: [],
         score: 0,
@@ -576,10 +595,92 @@ export const CbtProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (!target || target.status !== 'in_progress') return prev;
         const subjectQuestions = prev.questions.filter((q) => q.subjectId === target.subjectId);
         const nextAnswers = { ...target.answers, [questionId]: option };
-        const computed = computeSessionScore(nextAnswers, subjectQuestions);
+        const computed = computeSessionScore(nextAnswers, target.essayScores, subjectQuestions);
         const updated: ExamSession = {
           ...target,
           answers: nextAnswers,
+          ...computed,
+          updatedAt: new Date().toISOString(),
+        };
+        return {
+          ...prev,
+          sessions: prev.sessions.map((s) => (s.id === sessionId ? updated : s)),
+          syncQueue: enqueueSyncItem(prev.syncQueue, 'session', 'upsert', sessionId),
+        };
+      });
+    },
+    [commitState]
+  );
+
+  const saveEssayAnswerLocalFirst = useCallback(
+    (sessionId: string, questionId: string, text: string) => {
+      commitState((prev) => {
+        const target = prev.sessions.find((s) => s.id === sessionId);
+        if (!target || target.status !== 'in_progress') return prev;
+        const subjectQuestions = prev.questions.filter((q) => q.subjectId === target.subjectId);
+        const nextEssayAnswers = { ...(target.essayAnswers ?? {}), [questionId]: text };
+        const computed = computeSessionScore(target.answers, target.essayScores, subjectQuestions);
+        const updated: ExamSession = {
+          ...target,
+          essayAnswers: nextEssayAnswers,
+          ...computed,
+          updatedAt: new Date().toISOString(),
+        };
+        return {
+          ...prev,
+          sessions: prev.sessions.map((s) => (s.id === sessionId ? updated : s)),
+          syncQueue: enqueueSyncItem(prev.syncQueue, 'session', 'upsert', sessionId),
+        };
+      });
+    },
+    [commitState]
+  );
+
+  const gradeEssayAnswers = useCallback(
+    (
+      sessionId: string,
+      essayScores: Record<string, number>,
+      essayFeedback?: Record<string, string>
+    ) => {
+      commitState((prev) => {
+        const target = prev.sessions.find((s) => s.id === sessionId);
+        if (!target) return prev;
+        const subjectQuestions = prev.questions.filter((q) => q.subjectId === target.subjectId);
+
+        const normalizedScores: Record<string, number> = { ...(target.essayScores ?? {}) };
+        for (const q of subjectQuestions) {
+          if (!isEssayQuestion(q)) continue;
+          if (Object.prototype.hasOwnProperty.call(essayScores, q.id)) {
+            const raw = essayScores[q.id];
+            if (typeof raw === 'number' && Number.isFinite(raw)) {
+              normalizedScores[q.id] = clampEssayScore(raw, q.weight || 1);
+            }
+          }
+        }
+
+        const normalizedFeedback: Record<string, string> = {
+          ...(target.essayFeedback ?? {}),
+        };
+        if (essayFeedback) {
+          for (const [qId, note] of Object.entries(essayFeedback)) {
+            const trimmed = note.trim();
+            if (trimmed) {
+              normalizedFeedback[qId] = trimmed;
+            } else {
+              delete normalizedFeedback[qId];
+            }
+          }
+        }
+
+        const computed = computeSessionScore(
+          target.answers,
+          normalizedScores,
+          subjectQuestions
+        );
+        const updated: ExamSession = {
+          ...target,
+          essayScores: normalizedScores,
+          essayFeedback: normalizedFeedback,
           ...computed,
           updatedAt: new Date().toISOString(),
         };
@@ -632,7 +733,7 @@ export const CbtProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const nextViolations = [...target.violations, log];
         const reachedLimit = nextViolations.length >= 3;
         const subjectQuestions = prev.questions.filter((q) => q.subjectId === target.subjectId);
-        const computed = computeSessionScore(target.answers, subjectQuestions);
+        const computed = computeSessionScore(target.answers, target.essayScores, subjectQuestions);
         const now = new Date().toISOString();
 
         const updated: ExamSession = {
@@ -666,7 +767,7 @@ export const CbtProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const target = prev.sessions.find((s) => s.id === sessionId);
         if (!target) return prev;
         const subjectQuestions = prev.questions.filter((q) => q.subjectId === target.subjectId);
-        const computed = computeSessionScore(target.answers, subjectQuestions);
+        const computed = computeSessionScore(target.answers, target.essayScores, subjectQuestions);
         const now = new Date().toISOString();
         const updated: ExamSession = {
           ...target,
@@ -721,6 +822,8 @@ export const CbtProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         deleteQuestion,
         startOrResumeSession,
         saveAnswerLocalFirst,
+        saveEssayAnswerLocalFirst,
+        gradeEssayAnswers,
         toggleDoubtfulLocalFirst,
         recordViolationLocalFirst,
         submitExamSession,

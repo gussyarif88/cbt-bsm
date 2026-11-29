@@ -1,8 +1,9 @@
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { ExamSession, SchoolProfile, Student, Subject } from '../types/cbt';
+import { ExamSession, Question, SchoolProfile, Student, Subject } from '../types/cbt';
 import { getThemePalette } from './themePalettes';
+import { getSessionEssayStatus } from './scoring';
 
 export function downloadStudentTemplateExcel(): void {
   const rows = [
@@ -82,34 +83,61 @@ export async function parseStudentsFromExcel(file: File): Promise<{
 export function exportExamRecapExcel(
   sessions: ExamSession[],
   profile: SchoolProfile,
-  subjectLabel: string
+  subjectLabel: string,
+  questions: Question[] = []
 ): void {
-  const rows = sessions.map((s, idx) => ({
-    No: idx + 1,
-    'Nomor Peserta': s.participantNumber,
-    'Nama Lengkap': s.studentName,
-    Kelas: s.className,
-    'Mata Pelajaran': s.subjectName,
-    'Skor Perolehan': s.score,
-    'Skor Maksimal': s.maxScore,
-    'Nilai Akhir (0-100)': Number(s.percentage.toFixed(1)),
-    Keterangan:
-      s.status === 'in_progress'
-        ? 'Sedang Ujian'
-        : s.percentage >= profile.kkm
-          ? 'Lulus KKM'
-          : 'Remedial',
-    Pelanggaran: s.violations.length,
-    Status:
-      s.status === 'submitted'
-        ? 'Selesai'
-        : s.status === 'locked'
-          ? 'Terkunci (Pelanggaran)'
-          : 'Berlangsung',
-    'Waktu Kumpul': s.submittedAt
-      ? new Date(s.submittedAt).toLocaleString('id-ID')
-      : '-',
-  }));
+  const rows = sessions.map((s, idx) => {
+    const subjectQuestions = questions.filter((q) => q.subjectId === s.subjectId);
+    const essayStatus = getSessionEssayStatus(s, subjectQuestions);
+    const pendingEssay = s.status !== 'in_progress' && essayStatus.needsManualGrading;
+
+    return {
+      No: idx + 1,
+      'Nomor Peserta': s.participantNumber,
+      'Nama Lengkap': s.studentName,
+      Kelas: s.className,
+      'Mata Pelajaran': s.subjectName,
+      'Skor PG':
+        essayStatus.pgMaxScore > 0
+          ? `${essayStatus.pgScore}/${essayStatus.pgMaxScore}`
+          : '-',
+      'Skor Essay': essayStatus.hasEssay
+        ? essayStatus.needsManualGrading
+          ? `Menunggu (${essayStatus.gradedEssay}/${essayStatus.totalEssay})`
+          : `${essayStatus.essayScore}/${essayStatus.essayMaxScore}`
+        : '-',
+      'Skor Perolehan': essayStatus.score,
+      'Skor Maksimal': essayStatus.maxScore,
+      'Nilai Akhir (0-100)':
+        s.status === 'in_progress'
+          ? '-'
+          : pendingEssay
+            ? 'Menunggu Koreksi'
+            : Number(essayStatus.percentage.toFixed(1)),
+      Keterangan:
+        s.status === 'in_progress'
+          ? 'Sedang Ujian'
+          : pendingEssay
+            ? 'Menunggu Koreksi Essay'
+            : essayStatus.percentage >= profile.kkm
+              ? 'Lulus KKM'
+              : 'Remedial',
+      Pelanggaran: s.violations.length,
+      Status:
+        s.status === 'submitted'
+          ? pendingEssay
+            ? 'Menunggu Koreksi Essay'
+            : 'Selesai'
+          : s.status === 'locked'
+            ? pendingEssay
+              ? 'Terkunci (Essay Blm Dinilai)'
+              : 'Terkunci (Pelanggaran)'
+            : 'Berlangsung',
+      'Waktu Kumpul': s.submittedAt
+        ? new Date(s.submittedAt).toLocaleString('id-ID')
+        : '-',
+    };
+  });
 
   const worksheet = XLSX.utils.json_to_sheet(rows);
   worksheet['!cols'] = [
@@ -117,13 +145,15 @@ export function exportExamRecapExcel(
     { wch: 16 },
     { wch: 28 },
     { wch: 12 },
-    { wch: 26 },
+    { wch: 24 },
+    { wch: 12 },
+    { wch: 16 },
     { wch: 14 },
     { wch: 14 },
     { wch: 18 },
-    { wch: 14 },
-    { wch: 12 },
     { wch: 22 },
+    { wch: 12 },
+    { wch: 24 },
     { wch: 22 },
   ];
   const workbook = XLSX.utils.book_new();
@@ -136,7 +166,8 @@ export function exportOfficialPdfReport(
   sessions: ExamSession[],
   profile: SchoolProfile,
   selectedSubject: Subject | null,
-  classLabel?: string
+  classLabel?: string,
+  questions: Question[] = []
 ): void {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
@@ -170,12 +201,32 @@ export function exportOfficialPdfReport(
   doc.setLineWidth(0.2);
   doc.line(14, 29.5, pageWidth - 14, 29.5);
 
-  const submitted = sessions.filter((s) => s.status !== 'in_progress');
+  const sessionStatuses = sessions.map((s) => {
+    const subjectQuestions = questions.filter((q) => q.subjectId === s.subjectId);
+    return {
+      session: s,
+      essayStatus: getSessionEssayStatus(s, subjectQuestions),
+    };
+  });
+
+  const gradable = sessionStatuses.filter(
+    ({ session, essayStatus }) =>
+      session.status !== 'in_progress' && !essayStatus.needsManualGrading
+  );
   const avgScore =
-    submitted.length > 0
-      ? (submitted.reduce((acc, s) => acc + s.percentage, 0) / submitted.length).toFixed(1)
+    gradable.length > 0
+      ? (
+          gradable.reduce((acc, item) => acc + item.essayStatus.percentage, 0) /
+          gradable.length
+        ).toFixed(1)
       : '0.0';
-  const passedCount = submitted.filter((s) => s.percentage >= profile.kkm).length;
+  const passedCount = gradable.filter(
+    (item) => item.essayStatus.percentage >= profile.kkm
+  ).length;
+  const pendingEssayCount = sessionStatuses.filter(
+    ({ session, essayStatus }) =>
+      session.status !== 'in_progress' && essayStatus.needsManualGrading
+  ).length;
 
   doc.setFontSize(9.5);
   doc.text(
@@ -189,7 +240,7 @@ export function exportOfficialPdfReport(
     41.5
   );
   doc.text(
-    `Total Peserta Tercatat : ${sessions.length}   |   Rata-rata Nilai : ${avgScore}   |   Lulus KKM : ${passedCount}/${submitted.length}`,
+    `Total Peserta Tercatat : ${sessions.length}   |   Rata-rata Nilai : ${avgScore}   |   Lulus KKM : ${passedCount}/${gradable.length}${pendingEssayCount > 0 ? `   |   Menunggu Essay : ${pendingEssayCount}` : ''}`,
     14,
     47
   );
@@ -199,22 +250,31 @@ export function exportOfficialPdfReport(
     head: [
       ['No', 'No. Peserta', 'Nama Peserta', 'Kelas', 'Mata Pelajaran', 'Nilai', 'Pelanggaran', 'Status'],
     ],
-    body: sessions.map((s, idx) => [
-      idx + 1,
-      s.participantNumber,
-      s.studentName,
-      s.className,
-      s.subjectName,
-      s.status === 'in_progress' ? '-' : `${s.percentage.toFixed(1)}`,
-      `${s.violations.length}x`,
-      s.status === 'in_progress'
-        ? 'Berlangsung'
-        : s.status === 'locked'
-          ? 'Terkunci'
-          : s.percentage >= profile.kkm
-            ? 'Lulus KKM'
-            : 'Remedial',
-    ]),
+    body: sessionStatuses.map(({ session: s, essayStatus }, idx) => {
+      const pendingEssay = s.status !== 'in_progress' && essayStatus.needsManualGrading;
+      return [
+        idx + 1,
+        s.participantNumber,
+        s.studentName,
+        s.className,
+        s.subjectName,
+        s.status === 'in_progress'
+          ? '-'
+          : pendingEssay
+            ? `PG ${essayStatus.pgScore}/${essayStatus.pgMaxScore}`
+            : `${essayStatus.percentage.toFixed(1)}`,
+        `${s.violations.length}x`,
+        s.status === 'in_progress'
+          ? 'Berlangsung'
+          : pendingEssay
+            ? `Menunggu Essay (${essayStatus.gradedEssay}/${essayStatus.totalEssay})`
+            : s.status === 'locked'
+              ? 'Terkunci'
+              : essayStatus.percentage >= profile.kkm
+                ? 'Lulus KKM'
+                : 'Remedial',
+      ];
+    }),
     styles: {
       fontSize: 8.5,
       cellPadding: 2.5,

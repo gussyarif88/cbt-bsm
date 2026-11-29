@@ -47,7 +47,7 @@ export const AdminDashboard: React.FC = () => {
   const [loginError, setLoginError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
 
-  const activePaletteId = state.schoolProfile.themePalette ?? 'cobalt';
+  const activePaletteId = state.schoolProfile.themePalette ?? 'amber';
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
@@ -65,24 +65,26 @@ export const AdminDashboard: React.FC = () => {
       <div className="max-w-md mx-auto px-4 py-14">
         <form
           onSubmit={handleLogin}
-          className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-5"
+          className="neu-card p-6 sm:p-8 space-y-5"
         >
-          <div className="flex items-center gap-3 pb-4 border-b border-slate-100">
+          <div className="flex items-center gap-3.5 pb-4 border-b neu-divider">
             {state.schoolProfile.logoUrl ? (
-              <img
-                src={state.schoolProfile.logoUrl}
-                alt={`Logo ${state.schoolProfile.schoolName}`}
-                referrerPolicy="no-referrer"
-                className="w-11 h-11 rounded-lg object-contain border border-slate-200 bg-slate-50 p-0.5 shrink-0"
-              />
+              <div className="neu-icon-tile w-12 h-12 rounded-2xl p-1 flex items-center justify-center shrink-0 overflow-hidden">
+                <img
+                  src={state.schoolProfile.logoUrl}
+                  alt={`Logo ${state.schoolProfile.schoolName}`}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-contain rounded-xl"
+                />
+              </div>
             ) : (
-              <div className="w-10 h-10 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0">
+              <div className="neu-icon-tile w-11 h-11 rounded-2xl cbt-text-primary flex items-center justify-center shrink-0">
                 <Lock className="w-5 h-5" />
               </div>
             )}
             <div className="min-w-0">
-              <h1 className="text-base font-bold text-slate-900">
-                Masuk Panel Admin / Proktor
+              <h1 className="text-base font-bold text-slate-800">
+                LOGIN PANEL PROKTOR
               </h1>
               <p className="text-xs text-slate-500 truncate">
                 {state.schoolProfile.schoolName}
@@ -93,36 +95,41 @@ export const AdminDashboard: React.FC = () => {
           <div>
             <label
               htmlFor="admin-password"
-              className="block text-xs font-medium text-slate-700 mb-1.5"
+              className="block text-xs font-semibold text-slate-600 mb-2"
             >
               Password Proktor
             </label>
-            <input
-              id="admin-password"
-              type="password"
-              value={passwordInput}
-              onChange={(e) => {
-                setPasswordInput(e.target.value);
-                setLoginError(null);
-              }}
-              placeholder="Masukkan password admin..."
-              className="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
-              autoFocus
-            />
-            <p className="text-xs text-slate-400 mt-1.5">
-              Password default bawaan: <code className="font-mono text-slate-600">admin123</code> (dapat diubah di Profil Lembaga).
+            <div className="flex items-center gap-3">
+              <div className="neu-icon-tile w-11 h-11 rounded-xl flex items-center justify-center shrink-0">
+                <Lock className="w-4 h-4 cbt-text-primary" />
+              </div>
+              <input
+                id="admin-password"
+                type="password"
+                value={passwordInput}
+                onChange={(e) => {
+                  setPasswordInput(e.target.value);
+                  setLoginError(null);
+                }}
+                placeholder="PASSWORD..."
+                className="flex-1 px-4 py-2.5 text-sm neu-inset rounded-xl text-slate-800 placeholder:text-slate-400"
+                autoFocus
+              />
+            </div>
+            <p className="text-xs text-slate-500 mt-2">
+              Password default bawaan: <code className="font-mono font-semibold text-slate-700">admin123</code> (dapat diubah di Profil Lembaga).
             </p>
           </div>
 
           {loginError && (
-            <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs font-medium text-rose-700">
+            <div className="p-3 neu-card-sm border border-rose-200 text-xs font-medium text-rose-700">
               {loginError}
             </div>
           )}
 
           <button
             type="submit"
-            className="w-full py-2.5 px-4 text-xs font-semibold cbt-btn-primary rounded-lg transition-colors"
+            className="w-full py-2.5 px-5 text-xs font-bold tracking-wide cbt-btn-primary rounded-full"
           >
             Buka Dashboard Proktor
           </button>
@@ -134,23 +141,25 @@ export const AdminDashboard: React.FC = () => {
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Sidebar Navigation */}
-        <aside className="lg:col-span-3 bg-white border border-slate-200 rounded-xl p-3 space-y-2 lg:sticky lg:top-20">
-          <div className="px-2.5 py-2.5 border-b border-slate-100 flex items-center gap-3">
+        {/* Sidebar Navigation (Tactile Soft-UI Menu Card) */}
+        <aside className="lg:col-span-3 neu-card p-3.5 space-y-3 lg:sticky lg:top-20">
+          <div className="px-2.5 py-2.5 border-b neu-divider flex items-center gap-3">
             {state.schoolProfile.logoUrl ? (
-              <img
-                src={state.schoolProfile.logoUrl}
-                alt="Logo Sekolah"
-                referrerPolicy="no-referrer"
-                className="w-9 h-9 rounded-lg object-contain border border-slate-200 bg-slate-50 p-0.5 shrink-0"
-              />
+              <div className="neu-icon-tile w-10 h-10 rounded-xl p-0.5 flex items-center justify-center shrink-0 overflow-hidden">
+                <img
+                  src={state.schoolProfile.logoUrl}
+                  alt="Logo Sekolah"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-contain rounded-lg"
+                />
+              </div>
             ) : (
-              <div className="w-9 h-9 rounded-lg bg-slate-100 flex items-center justify-center shrink-0">
-                <Building2 className="w-4 h-4 text-slate-400" />
+              <div className="neu-icon-tile w-10 h-10 rounded-xl flex items-center justify-center shrink-0">
+                <Building2 className="w-4 h-4 cbt-text-primary" />
               </div>
             )}
             <div className="min-w-0">
-              <div className="text-xs font-semibold text-slate-900 truncate">
+              <div className="text-xs font-bold text-slate-800 truncate">
                 Panel Proktor CBT
               </div>
               <div className="text-xs text-slate-500 truncate">
@@ -159,7 +168,7 @@ export const AdminDashboard: React.FC = () => {
             </div>
           </div>
 
-          <nav className="flex lg:flex-col gap-1 overflow-x-auto pb-1 lg:pb-0">
+          <nav className="flex lg:flex-col gap-1.5 overflow-x-auto pb-1 lg:pb-0">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
@@ -168,10 +177,10 @@ export const AdminDashboard: React.FC = () => {
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 text-left ${
+                  className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap shrink-0 text-left ${
                     isActive
                       ? 'cbt-sidebar-active'
-                      : 'text-slate-700 hover:bg-slate-100'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-white/40'
                   }`}
                 >
                   <Icon className="w-4 h-4 shrink-0" />
@@ -182,12 +191,12 @@ export const AdminDashboard: React.FC = () => {
           </nav>
 
           {/* Quick Color Palette Switcher in Sidebar */}
-          <div className="pt-2.5 mt-2 border-t border-slate-100 px-2 space-y-2">
-            <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
-              <Palette className="w-3.5 h-3.5" />
+          <div className="pt-3 mt-1 border-t neu-divider px-2 space-y-2.5">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
+              <Palette className="w-3.5 h-3.5 cbt-text-primary" />
               <span>Palet Warna Tampilan</span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {THEME_PALETTES.map((p) => {
                 const selected = activePaletteId === p.id;
                 return (
@@ -197,23 +206,26 @@ export const AdminDashboard: React.FC = () => {
                     onClick={() => updateSchoolProfile({ themePalette: p.id })}
                     title={p.name}
                     aria-label={`Pilih palet ${p.name}`}
-                    className={`w-6 h-6 rounded-md transition-transform ${
+                    className={`w-6 h-6 rounded-full transition-transform border border-white/70 ${
                       selected
-                        ? 'ring-2 ring-slate-900 ring-offset-2 scale-105'
+                        ? 'ring-2 ring-slate-700 ring-offset-2 ring-offset-[#EBEEF2] scale-110'
                         : 'opacity-80 hover:opacity-100'
                     }`}
-                    style={{ backgroundColor: p.primary }}
+                    style={{
+                      background: `linear-gradient(135deg, ${p.primary}, ${p.primaryEnd})`,
+                      boxShadow: '2px 2px 5px rgba(148,163,184,0.45)',
+                    }}
                   />
                 );
               })}
             </div>
           </div>
 
-          <div className="pt-2 border-t border-slate-100">
+          <div className="pt-3 border-t neu-divider">
             <button
               type="button"
               onClick={() => setIsAuthenticated(false)}
-              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-rose-700 hover:bg-rose-50 transition-colors"
+              className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold neu-btn text-rose-700"
             >
               <LogOut className="w-4 h-4 shrink-0" />
               <span>Kunci Panel Admin</span>

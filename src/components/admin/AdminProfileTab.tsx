@@ -55,13 +55,13 @@ export const AdminProfileTab: React.FC = () => {
   const [adminPassword, setAdminPassword] = useState(state.schoolProfile.adminPassword);
   const [logoUrl, setLogoUrl] = useState(state.schoolProfile.logoUrl ?? '');
   const [themePalette, setThemePalette] = useState<ThemePaletteId>(
-    state.schoolProfile.themePalette ?? 'cobalt'
+    state.schoolProfile.themePalette ?? 'amber'
   );
   const [backgroundStyle, setBackgroundStyle] = useState<BackgroundStyleId>(
     state.schoolProfile.backgroundStyle ?? 'slate'
   );
   const [backgroundColor, setBackgroundColor] = useState(
-    state.schoolProfile.backgroundColor ?? '#f8fafc'
+    state.schoolProfile.backgroundColor ?? '#EBEEF2'
   );
   const [backgroundImageUrl, setBackgroundImageUrl] = useState(
     state.schoolProfile.backgroundImageUrl ?? ''
@@ -74,12 +74,12 @@ export const AdminProfileTab: React.FC = () => {
   const bgFileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    setThemePalette(state.schoolProfile.themePalette ?? 'cobalt');
+    setThemePalette(state.schoolProfile.themePalette ?? 'amber');
   }, [state.schoolProfile.themePalette]);
 
   useEffect(() => {
     setBackgroundStyle(state.schoolProfile.backgroundStyle ?? 'slate');
-    setBackgroundColor(state.schoolProfile.backgroundColor ?? '#f8fafc');
+    setBackgroundColor(state.schoolProfile.backgroundColor ?? '#EBEEF2');
     setBackgroundImageUrl(state.schoolProfile.backgroundImageUrl ?? '');
   }, [
     state.schoolProfile.backgroundStyle,
@@ -148,7 +148,7 @@ export const AdminProfileTab: React.FC = () => {
       logoUrl: logoUrl.trim() || undefined,
       themePalette,
       backgroundStyle,
-      backgroundColor: backgroundColor.trim() || '#f8fafc',
+      backgroundColor: backgroundColor.trim() || '#EBEEF2',
       backgroundImageUrl: backgroundImageUrl.trim() || undefined,
     });
     setSaved(true);
@@ -158,7 +158,7 @@ export const AdminProfileTab: React.FC = () => {
   return (
     <div className="max-w-3xl space-y-6">
       <div>
-        <h2 className="text-xl font-bold text-slate-900">
+        <h2 className="text-xl font-bold text-slate-800">
           Profil Lembaga, Logo, Palet Warna & Background
         </h2>
         <p className="text-xs text-slate-500 mt-1">
@@ -168,30 +168,30 @@ export const AdminProfileTab: React.FC = () => {
 
       <form
         onSubmit={handleSubmit}
-        className="bg-white border border-slate-200 rounded-xl p-6 space-y-6"
+        className="neu-card p-6 space-y-6"
       >
         {/* Logo Lembaga Section */}
-        <div className="pb-5 border-b border-slate-100 space-y-3">
-          <label className="block text-xs font-semibold text-slate-800">
+        <div className="pb-5 border-b neu-divider space-y-3">
+          <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
             Logo Sekolah / Madrasah
           </label>
           <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-            <div className="w-20 h-20 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
+            <div className="w-20 h-20 rounded-2xl neu-icon-tile flex items-center justify-center overflow-hidden shrink-0">
               {logoUrl.trim() ? (
                 <img
                   src={logoUrl.trim()}
                   alt="Logo Sekolah"
                   referrerPolicy="no-referrer"
-                  className="w-full h-full object-contain p-1"
+                  className="w-full h-full object-contain p-1.5"
                   onError={() => setLogoError('URL logo tidak dapat dimuat.')}
                 />
               ) : (
-                <Building2 className="w-8 h-8 text-slate-300" />
+                <Building2 className="w-8 h-8 text-slate-400" />
               )}
             </div>
 
             <div className="flex-1 space-y-2.5">
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -202,7 +202,7 @@ export const AdminProfileTab: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold cbt-btn-primary rounded-lg transition-colors"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold cbt-btn-primary rounded-full"
                 >
                   <Upload className="w-3.5 h-3.5" />
                   <span>Unggah Gambar Logo</span>
@@ -215,7 +215,7 @@ export const AdminProfileTab: React.FC = () => {
                     setLogoError(null);
                     updateSchoolProfile({ logoUrl: SCHOOL_CREST_IMAGE });
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold neu-btn rounded-full"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Logo Bawaan</span>
@@ -229,7 +229,7 @@ export const AdminProfileTab: React.FC = () => {
                       setLogoError(null);
                       updateSchoolProfile({ logoUrl: undefined });
                     }}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-rose-700 hover:bg-rose-50 rounded-lg transition-colors"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-rose-700 neu-btn rounded-full"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>Hapus</span>
@@ -245,12 +245,12 @@ export const AdminProfileTab: React.FC = () => {
                   setLogoError(null);
                 }}
                 placeholder="Atau tempel URL gambar logo (https://...)"
-                className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                className="w-full px-3.5 py-2 text-xs text-slate-700 placeholder:text-slate-400 neu-inset rounded-xl"
               />
               {logoError && (
                 <div className="text-xs text-rose-600 font-medium">{logoError}</div>
               )}
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-500">
                 Gambar yang diunggah otomatis dikompresi (maks. 256×256 px) agar ringan di penyimpanan Local-First.
               </p>
             </div>
@@ -260,21 +260,21 @@ export const AdminProfileTab: React.FC = () => {
         {/* School Details */}
         <div className="space-y-4">
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1.5">
+            <label className="block text-xs font-semibold text-slate-600 mb-1.5">
               Nama Sekolah / Madrasah
             </label>
             <input
               type="text"
               value={schoolName}
               onChange={(e) => setSchoolName(e.target.value)}
-              className="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+              className="w-full px-4 py-2.5 text-sm text-slate-800 neu-inset rounded-xl"
               required
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1.5">
+              <label className="block text-xs font-semibold text-slate-600 mb-1.5">
                 Tahun Ajaran
               </label>
               <input
@@ -282,13 +282,13 @@ export const AdminProfileTab: React.FC = () => {
                 value={academicYear}
                 onChange={(e) => setAcademicYear(e.target.value)}
                 placeholder="2026/2027"
-                className="w-full px-3.5 py-2.5 text-sm font-mono bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                className="w-full px-4 py-2.5 text-sm font-mono text-slate-800 neu-inset rounded-xl"
                 required
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1.5">
+              <label className="block text-xs font-semibold text-slate-600 mb-1.5">
                 KKM / Kriteria Kelulusan (0–100)
               </label>
               <input
@@ -297,31 +297,33 @@ export const AdminProfileTab: React.FC = () => {
                 max={100}
                 value={kkm}
                 onChange={(e) => setKkm(Number(e.target.value))}
-                className="w-full px-3.5 py-2.5 text-sm font-mono bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                className="w-full px-4 py-2.5 text-sm font-mono text-slate-800 neu-inset rounded-xl"
                 required
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1.5">
+            <label className="block text-xs font-semibold text-slate-600 mb-1.5">
               Password Panel Admin / Proktor
             </label>
             <input
               type="text"
               value={adminPassword}
               onChange={(e) => setAdminPassword(e.target.value)}
-              className="w-full px-3.5 py-2.5 text-sm font-mono bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+              className="w-full px-4 py-2.5 text-sm font-mono text-slate-800 neu-inset rounded-xl"
               required
             />
           </div>
         </div>
 
         {/* Color Palette Picker */}
-        <div className="pt-5 border-t border-slate-100 space-y-3">
-          <div className="flex items-center gap-2">
-            <Palette className="w-4 h-4 cbt-text-primary" />
-            <span className="text-xs font-semibold text-slate-800">
+        <div className="pt-5 border-t neu-divider space-y-3">
+          <div className="flex items-center gap-2.5">
+            <span className="w-8 h-8 rounded-xl neu-icon-tile inline-flex items-center justify-center shrink-0">
+              <Palette className="w-4 h-4 cbt-text-primary" />
+            </span>
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
               Palet Warna Tampilan Aplikasi
             </span>
           </div>
@@ -329,7 +331,7 @@ export const AdminProfileTab: React.FC = () => {
             Pilih tema warna utama yang diterapkan pada Portal Siswa, Ruang Ujian, Panel Proktor, dan Kop Laporan PDF.
           </p>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
             {THEME_PALETTES.map((palette) => {
               const selected = themePalette === palette.id;
               return (
@@ -337,31 +339,32 @@ export const AdminProfileTab: React.FC = () => {
                   key={palette.id}
                   type="button"
                   onClick={() => handleSelectPalette(palette.id)}
-                  className={`text-left p-3.5 rounded-xl border transition-all ${
-                    selected
-                      ? 'bg-slate-50 border-slate-900 ring-1 ring-slate-900'
-                      : 'bg-white border-slate-200 hover:border-slate-300'
+                  className={`text-left p-4 rounded-2xl transition-all ${
+                    selected ? 'cbt-soft-active' : 'neu-btn'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2 mb-2">
+                  <div className="flex items-center justify-between gap-2 mb-2.5">
                     <div className="flex items-center gap-1.5">
                       <span
-                        className="w-5 h-5 rounded-md border border-black/10"
-                        style={{ backgroundColor: palette.primary }}
+                        className="w-5 h-5 rounded-full border border-white/80 shadow-sm"
+                        style={{
+                          background: `linear-gradient(135deg, ${palette.primary}, ${palette.primaryEnd})`,
+                        }}
                       />
                       <span
-                        className="w-5 h-5 rounded-md border border-black/10"
+                        className="w-5 h-5 rounded-full border border-white/80 shadow-sm"
                         style={{ backgroundColor: palette.softBg }}
                       />
                     </div>
-                    {selected && (
-                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-900">
-                        <Check className="w-3.5 h-3.5" />
-                        Aktif
-                      </span>
-                    )}
+                    <span
+                      className={`w-5 h-5 rounded-full flex items-center justify-center ${
+                        selected ? 'neu-radio-outer' : 'neu-radio-inner-empty'
+                      }`}
+                    >
+                      {selected && <span className="w-2.5 h-2.5 rounded-full neu-radio-dot" />}
+                    </span>
                   </div>
-                  <div className="text-xs font-semibold text-slate-900">
+                  <div className="text-xs font-bold text-slate-800">
                     {palette.name}
                   </div>
                   <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">
@@ -374,11 +377,13 @@ export const AdminProfileTab: React.FC = () => {
         </div>
 
         {/* Background Tampilan Editor */}
-        <div className="pt-5 border-t border-slate-100 space-y-4">
+        <div className="pt-5 border-t neu-divider space-y-4">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <ImageIcon className="w-4 h-4 cbt-text-primary" />
-              <span className="text-xs font-semibold text-slate-800">
+            <div className="flex items-center gap-2.5">
+              <span className="w-8 h-8 rounded-xl neu-icon-tile inline-flex items-center justify-center shrink-0">
+                <ImageIcon className="w-4 h-4 cbt-text-primary" />
+              </span>
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
                 Background Tampilan Aplikasi
               </span>
             </div>
@@ -386,7 +391,7 @@ export const AdminProfileTab: React.FC = () => {
               <button
                 type="button"
                 onClick={() => handleSelectBackgroundPreset('slate')}
-                className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold neu-btn rounded-full"
               >
                 <RotateCcw className="w-3 h-3" />
                 <span>Reset Default</span>
@@ -405,24 +410,22 @@ export const AdminProfileTab: React.FC = () => {
                   key={preset.id}
                   type="button"
                   onClick={() => handleSelectBackgroundPreset(preset.id)}
-                  className={`text-left p-2.5 rounded-xl border transition-all ${
-                    selected
-                      ? 'bg-slate-50 border-slate-900 ring-1 ring-slate-900'
-                      : 'bg-white border-slate-200 hover:border-slate-300'
+                  className={`text-left p-2.5 rounded-2xl transition-all ${
+                    selected ? 'cbt-soft-active' : 'neu-btn'
                   }`}
                 >
                   <div
-                    className="h-12 w-full rounded-lg border border-slate-200 mb-2"
+                    className="h-12 w-full rounded-xl border border-white/80 mb-2 shadow-inner"
                     style={{
                       background: preset.preview,
                       backgroundSize: preset.id === 'geometric-grid' ? '12px 12px' : undefined,
                     }}
                   />
                   <div className="flex items-center justify-between gap-1">
-                    <span className="text-[11px] font-semibold text-slate-800 leading-tight">
+                    <span className="text-[11px] font-semibold text-slate-700 leading-tight">
                       {preset.name}
                     </span>
-                    {selected && <Check className="w-3.5 h-3.5 text-slate-900 shrink-0" />}
+                    {selected && <Check className="w-3.5 h-3.5 cbt-text-primary shrink-0" />}
                   </div>
                 </button>
               );
@@ -432,14 +435,12 @@ export const AdminProfileTab: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
             {/* Custom Solid Color */}
             <div
-              className={`p-3.5 rounded-xl border transition-all space-y-2.5 ${
-                backgroundStyle === 'custom-color'
-                  ? 'bg-slate-50 border-slate-900 ring-1 ring-slate-900'
-                  : 'bg-white border-slate-200'
+              className={`p-4 rounded-2xl space-y-3 transition-all ${
+                backgroundStyle === 'custom-color' ? 'cbt-soft-active' : 'neu-card-sm'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-slate-800">
+                <span className="text-xs font-bold text-slate-700">
                   Warna Solid Kustom
                 </span>
                 <button
@@ -451,7 +452,7 @@ export const AdminProfileTab: React.FC = () => {
                       backgroundColor,
                     });
                   }}
-                  className="text-[11px] font-semibold cbt-text-primary hover:underline"
+                  className="text-[11px] font-bold cbt-text-primary hover:underline"
                 >
                   {backgroundStyle === 'custom-color' ? 'Aktif' : 'Terapkan'}
                 </button>
@@ -470,7 +471,7 @@ export const AdminProfileTab: React.FC = () => {
                     });
                   }}
                   aria-label="Pilih warna background kustom"
-                  className="w-9 h-9 rounded-lg border border-slate-300 cursor-pointer p-0.5 bg-white shrink-0"
+                  className="w-10 h-10 rounded-xl neu-icon-tile cursor-pointer p-1 shrink-0"
                 />
                 <input
                   type="text"
@@ -480,26 +481,24 @@ export const AdminProfileTab: React.FC = () => {
                     if (backgroundStyle === 'custom-color') {
                       updateSchoolProfile({
                         backgroundStyle: 'custom-color',
-                        backgroundColor: backgroundColor.trim() || '#f8fafc',
+                        backgroundColor: backgroundColor.trim() || '#EBEEF2',
                       });
                     }
                   }}
-                  placeholder="#f8fafc"
-                  className="flex-1 px-3 py-1.5 text-xs font-mono bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                  placeholder="#EBEEF2"
+                  className="flex-1 px-3 py-2 text-xs font-mono text-slate-700 neu-inset rounded-xl"
                 />
               </div>
             </div>
 
             {/* Custom Background Image */}
             <div
-              className={`p-3.5 rounded-xl border transition-all space-y-2.5 ${
-                backgroundStyle === 'custom-image'
-                  ? 'bg-slate-50 border-slate-900 ring-1 ring-slate-900'
-                  : 'bg-white border-slate-200'
+              className={`p-4 rounded-2xl space-y-3 transition-all ${
+                backgroundStyle === 'custom-image' ? 'cbt-soft-active' : 'neu-card-sm'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-slate-800">
+                <span className="text-xs font-bold text-slate-700">
                   Gambar Latar Kustom
                 </span>
                 {backgroundImageUrl.trim() && (
@@ -512,7 +511,7 @@ export const AdminProfileTab: React.FC = () => {
                         backgroundImageUrl: backgroundImageUrl.trim(),
                       });
                     }}
-                    className="text-[11px] font-semibold cbt-text-primary hover:underline"
+                    className="text-[11px] font-bold cbt-text-primary hover:underline"
                   >
                     {backgroundStyle === 'custom-image' ? 'Aktif' : 'Terapkan'}
                   </button>
@@ -530,7 +529,7 @@ export const AdminProfileTab: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => bgFileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold cbt-btn-primary rounded-lg transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold cbt-btn-primary rounded-full"
                 >
                   <Upload className="w-3.5 h-3.5" />
                   <span>Unggah Gambar</span>
@@ -550,7 +549,7 @@ export const AdminProfileTab: React.FC = () => {
                         backgroundImageUrl: undefined,
                       });
                     }}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50 rounded-lg transition-colors"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-rose-700 neu-btn rounded-full"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>Hapus</span>
@@ -574,21 +573,21 @@ export const AdminProfileTab: React.FC = () => {
                   }
                 }}
                 placeholder="Atau tempel URL gambar background (https://...)"
-                className="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                className="w-full px-3 py-2 text-xs text-slate-700 placeholder:text-slate-400 neu-inset rounded-xl"
               />
               {bgError && <div className="text-xs text-rose-600">{bgError}</div>}
             </div>
           </div>
         </div>
 
-        <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-4">
+        <div className="pt-4 border-t neu-divider flex flex-wrap items-center justify-between gap-4">
           {saved ? (
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
               <Check className="w-4 h-4" />
               Profil lembaga, logo, palet warna & background tersimpan.
             </span>
           ) : (
-            <span className="text-xs text-slate-400">
+            <span className="text-xs text-slate-500">
               Terakhir diperbarui:{' '}
               {new Date(state.schoolProfile.updatedAt).toLocaleString('id-ID')}
             </span>
@@ -596,7 +595,7 @@ export const AdminProfileTab: React.FC = () => {
 
           <button
             type="submit"
-            className="inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-semibold cbt-btn-primary rounded-lg transition-colors"
+            className="inline-flex items-center gap-1.5 px-6 py-2.5 text-xs font-bold cbt-btn-primary rounded-full"
           >
             <Save className="w-3.5 h-3.5" />
             <span>Simpan Profil Lembaga</span>

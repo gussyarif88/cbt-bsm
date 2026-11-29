@@ -89,7 +89,7 @@ export const AdminStudentsTab: React.FC = () => {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">Manajemen Peserta Ujian</h2>
+          <h2 className="text-xl font-bold text-slate-800">Manajemen Peserta Ujian</h2>
           <p className="text-xs text-slate-500 mt-1">
             Tambah peserta secara manual atau impor massal menggunakan file Excel (.xlsx).
           </p>
@@ -99,9 +99,9 @@ export const AdminStudentsTab: React.FC = () => {
           <button
             type="button"
             onClick={downloadStudentTemplateExcel}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold neu-btn rounded-full whitespace-nowrap"
           >
-            <Download className="w-3.5 h-3.5" />
+            <Download className="w-3.5 h-3.5 cbt-text-primary" />
             <span>Unduh Template Excel</span>
           </button>
 
@@ -115,7 +115,7 @@ export const AdminStudentsTab: React.FC = () => {
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold cbt-btn-primary rounded-full whitespace-nowrap"
           >
             <Upload className="w-3.5 h-3.5" />
             <span>Impor Excel Peserta</span>
@@ -125,10 +125,10 @@ export const AdminStudentsTab: React.FC = () => {
 
       {feedback && (
         <div
-          className={`p-3.5 rounded-lg border text-xs font-medium ${
+          className={`p-3.5 neu-card-sm border text-xs font-medium ${
             feedback.type === 'ok'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-              : 'bg-rose-50 border-rose-200 text-rose-800'
+              ? 'border-emerald-200 text-emerald-800'
+              : 'border-rose-200 text-rose-800'
           }`}
         >
           {feedback.text}
@@ -138,10 +138,10 @@ export const AdminStudentsTab: React.FC = () => {
       {/* Manual Add Form */}
       <form
         onSubmit={handleAdd}
-        className="bg-white border border-slate-200 rounded-xl p-5 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end"
+        className="neu-card p-5 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end"
       >
         <div className="sm:col-span-3">
-          <label className="block text-xs font-medium text-slate-700 mb-1">
+          <label className="block text-xs font-semibold text-slate-600 mb-1.5">
             Nomor Peserta
           </label>
           <input
@@ -149,11 +149,11 @@ export const AdminStudentsTab: React.FC = () => {
             value={participantNumber}
             onChange={(e) => setParticipantNumber(e.target.value)}
             placeholder="CBT26007"
-            className="w-full px-3 py-2 text-xs font-mono uppercase bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+            className="w-full px-3.5 py-2 text-xs font-mono uppercase neu-inset rounded-xl text-slate-800"
           />
         </div>
         <div className="sm:col-span-4">
-          <label className="block text-xs font-medium text-slate-700 mb-1">
+          <label className="block text-xs font-semibold text-slate-600 mb-1.5">
             Nama Lengkap Siswa
           </label>
           <input
@@ -161,11 +161,11 @@ export const AdminStudentsTab: React.FC = () => {
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
             placeholder="Nama sesuai daftar hadir"
-            className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+            className="w-full px-3.5 py-2 text-xs neu-inset rounded-xl text-slate-800"
           />
         </div>
         <div className="sm:col-span-3">
-          <label className="block text-xs font-medium text-slate-700 mb-1">
+          <label className="block text-xs font-semibold text-slate-600 mb-1.5">
             Kelas / Rombel
           </label>
           <input
@@ -173,13 +173,13 @@ export const AdminStudentsTab: React.FC = () => {
             value={className}
             onChange={(e) => setClassName(e.target.value)}
             placeholder="XII IPA 1"
-            className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+            className="w-full px-3.5 py-2 text-xs neu-inset rounded-xl text-slate-800"
           />
         </div>
         <div className="sm:col-span-2">
           <button
             type="submit"
-            className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors"
+            className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold cbt-btn-primary rounded-full"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Tambah</span>
@@ -188,8 +188,8 @@ export const AdminStudentsTab: React.FC = () => {
       </form>
 
       {/* Filter + Table */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+      <div className="neu-card overflow-hidden">
+        <div className="px-6 py-4 border-b neu-divider flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -197,15 +197,15 @@ export const AdminStudentsTab: React.FC = () => {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari nomor atau nama..."
-                className="pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white w-56"
+                placeholder="SEARCH..."
+                className="pl-8 pr-3 py-1.5 text-xs neu-inset rounded-xl text-slate-800 placeholder:text-slate-400 w-56"
               />
             </div>
 
             <select
               value={classFilter}
               onChange={(e) => setClassFilter(e.target.value)}
-              className="px-3 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
+              className="px-3 py-1.5 text-xs neu-inset rounded-xl text-slate-700"
             >
               <option value="ALL">Semua Kelas ({state.students.length})</option>
               {classList.map((cls) => (
@@ -223,16 +223,16 @@ export const AdminStudentsTab: React.FC = () => {
 
         {filteredStudents.length === 0 ? (
           <div className="py-12 text-center space-y-2">
-            <Users className="w-7 h-7 text-slate-300 mx-auto" />
+            <Users className="w-7 h-7 text-slate-400 mx-auto" />
             <div className="text-xs font-medium text-slate-600">
               Tidak ada peserta yang sesuai filter.
             </div>
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full text-left border-collapse neu-table">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
+                <tr className="text-xs font-semibold text-slate-600">
                   <th className="py-3 px-6 w-12">No</th>
                   <th className="py-3 px-4">Nomor Peserta</th>
                   <th className="py-3 px-4">Nama Lengkap</th>
@@ -240,16 +240,16 @@ export const AdminStudentsTab: React.FC = () => {
                   <th className="py-3 px-6 text-right">Aksi</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-xs">
+              <tbody className="text-xs">
                 {filteredStudents.map((s, idx) => (
-                  <tr key={s.id} className="hover:bg-slate-50/70">
+                  <tr key={s.id}>
                     <td className="py-3 px-6 font-mono tabular-nums text-slate-400">
                       {idx + 1}
                     </td>
-                    <td className="py-3 px-4 font-mono font-semibold text-slate-900">
+                    <td className="py-3 px-4 font-mono font-semibold text-slate-800">
                       {s.participantNumber}
                     </td>
-                    <td className="py-3 px-4 font-medium text-slate-900">
+                    <td className="py-3 px-4 font-medium text-slate-800">
                       {s.fullName}
                     </td>
                     <td className="py-3 px-4 text-slate-600">{s.className}</td>
@@ -257,7 +257,7 @@ export const AdminStudentsTab: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => deleteStudent(s.id)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50 rounded-md transition-colors"
+                        className="inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold neu-btn text-rose-600 rounded-full"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                         <span>Hapus</span>

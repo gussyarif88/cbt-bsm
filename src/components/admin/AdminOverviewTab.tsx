@@ -1,6 +1,8 @@
 import React, { useMemo } from 'react';
 import { BookOpen, ShieldAlert, TrendingUp, Users } from 'lucide-react';
 import { useCbt } from '../../context/CbtContext';
+import { getSessionEssayStatus } from '../../lib/scoring';
+import { NeuProgressRing } from '../NeuControls';
 
 interface AdminOverviewTabProps {
   onNavigateTab: (
@@ -14,11 +16,28 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({ onNavigateTa
   const stats = useMemo(() => {
     const activeSubjects = state.subjects.filter((s) => s.isActive);
     const finishedSessions = state.sessions.filter((s) => s.status !== 'in_progress');
+    const sessionStatuses = finishedSessions.map((s) => ({
+      session: s,
+      essayStatus: getSessionEssayStatus(
+        s,
+        state.questions.filter((q) => q.subjectId === s.subjectId)
+      ),
+    }));
+    const gradedSessions = sessionStatuses.filter(
+      ({ essayStatus }) => !essayStatus.needsManualGrading
+    );
+    const pendingEssayCount = finishedSessions.length - gradedSessions.length;
+
     const avgScore =
-      finishedSessions.length > 0
-        ? finishedSessions.reduce((sum, s) => sum + s.percentage, 0) /
-          finishedSessions.length
+      gradedSessions.length > 0
+        ? gradedSessions.reduce((sum, item) => sum + item.essayStatus.percentage, 0) /
+          gradedSessions.length
         : 0;
+    const passedCount = gradedSessions.filter(
+      (item) => item.essayStatus.percentage >= state.schoolProfile.kkm
+    ).length;
+    const passRate =
+      gradedSessions.length > 0 ? (passedCount / gradedSessions.length) * 100 : 0;
     const totalViolations = state.sessions.reduce(
       (sum, s) => sum + s.violations.length,
       0
@@ -31,6 +50,10 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({ onNavigateTa
       activeSubjectCount: activeSubjects.length,
       totalSubjects: state.subjects.length,
       avgScore,
+      passRate,
+      passedCount,
+      gradedCount: gradedSessions.length,
+      pendingEssayCount,
       finishedCount: finishedSessions.length,
       totalViolations,
       lockedCount,
@@ -41,7 +64,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({ onNavigateTa
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-xl font-bold text-slate-900">Ringkasan Pelaksanaan Ujian</h2>
+        <h2 className="text-xl font-bold text-slate-800">Ringkasan Pelaksanaan Ujian</h2>
         <p className="text-xs text-slate-500 mt-1">
           {state.schoolProfile.schoolName} · Tahun Ajaran {state.schoolProfile.academicYear} · KKM {state.schoolProfile.kkm}
         </p>
@@ -49,12 +72,14 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({ onNavigateTa
 
       {/* KPI Metrics Row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
-          <div className="flex items-center justify-between text-xs font-medium text-slate-500">
+        <div className="neu-card-sm p-5">
+          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
             <span>Total Peserta Terdaftar</span>
-            <Users className="w-4 h-4 text-slate-400" />
+            <span className="neu-icon-tile w-8 h-8 rounded-xl inline-flex items-center justify-center">
+              <Users className="w-4 h-4 cbt-text-primary" />
+            </span>
           </div>
-          <div className="mt-3 text-2xl font-bold font-mono tabular-nums text-slate-900">
+          <div className="mt-3 text-2xl font-bold font-mono tabular-nums text-slate-800">
             {stats.totalStudents}
           </div>
           <div className="mt-1 text-xs text-slate-500">
@@ -62,12 +87,14 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({ onNavigateTa
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
-          <div className="flex items-center justify-between text-xs font-medium text-slate-500">
+        <div className="neu-card-sm p-5">
+          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
             <span>Daftar Ujian Aktif</span>
-            <BookOpen className="w-4 h-4 text-slate-400" />
+            <span className="neu-icon-tile w-8 h-8 rounded-xl inline-flex items-center justify-center">
+              <BookOpen className="w-4 h-4 cbt-text-primary" />
+            </span>
           </div>
-          <div className="mt-3 text-2xl font-bold font-mono tabular-nums text-slate-900">
+          <div className="mt-3 text-2xl font-bold font-mono tabular-nums text-slate-800">
             {stats.activeSubjectCount}
             <span className="text-sm font-normal text-slate-400">
               {' '}
@@ -79,27 +106,39 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({ onNavigateTa
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
-          <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>Rata-Rata Nilai Ujian</span>
-            <TrendingUp className="w-4 h-4 text-slate-400" />
+        <div className="neu-card-sm p-5 flex items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
+              <TrendingUp className="w-3.5 h-3.5 cbt-text-primary" />
+              <span>Rata-Rata Nilai</span>
+            </div>
+            <div className="mt-2 text-2xl font-bold font-mono tabular-nums text-slate-800">
+              {stats.gradedCount > 0 ? stats.avgScore.toFixed(1) : '—'}
+            </div>
+            <div className="mt-1 text-xs text-slate-500">
+              {stats.passedCount}/{stats.gradedCount} Lulus KKM
+              {stats.pendingEssayCount > 0
+                ? ` · ${stats.pendingEssayCount} tunggu koreksi essay`
+                : ''}
+            </div>
           </div>
-          <div className="mt-3 text-2xl font-bold font-mono tabular-nums text-slate-900">
-            {stats.finishedCount > 0 ? stats.avgScore.toFixed(1) : '—'}
-          </div>
-          <div className="mt-1 text-xs text-slate-500">
-            Dari {stats.finishedCount} sesi yang selesai
-          </div>
+          <NeuProgressRing
+            percent={stats.passRate}
+            size={74}
+            sublabel="Lulus"
+          />
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
-          <div className="flex items-center justify-between text-xs font-medium text-slate-500">
+        <div className="neu-card-sm p-5">
+          <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
             <span>Total Pelanggaran Siswa</span>
-            <ShieldAlert className="w-4 h-4 text-rose-500" />
+            <span className="neu-icon-tile w-8 h-8 rounded-xl inline-flex items-center justify-center">
+              <ShieldAlert className="w-4 h-4 text-rose-600" />
+            </span>
           </div>
           <div
             className={`mt-3 text-2xl font-bold font-mono tabular-nums ${
-              stats.totalViolations > 0 ? 'text-rose-700' : 'text-slate-900'
+              stats.totalViolations > 0 ? 'text-rose-700' : 'text-slate-800'
             }`}
           >
             {stats.totalViolations}
@@ -111,10 +150,10 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({ onNavigateTa
       </div>
 
       {/* Active Subjects Summary Table */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
+      <div className="neu-card overflow-hidden">
+        <div className="px-6 py-4 border-b neu-divider flex items-center justify-between gap-4">
           <div>
-            <h3 className="text-sm font-semibold text-slate-900">
+            <h3 className="text-sm font-bold text-slate-800">
               Status Mata Pelajaran & Partisipasi
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -124,16 +163,16 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({ onNavigateTa
           <button
             type="button"
             onClick={() => onNavigateTab('subjects')}
-            className="text-xs font-semibold text-blue-700 hover:underline whitespace-nowrap"
+            className="px-3.5 py-1.5 text-xs font-semibold neu-btn rounded-full cbt-text-primary whitespace-nowrap"
           >
             Kelola Jadwal
           </button>
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
+          <table className="w-full text-left border-collapse neu-table">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
+              <tr className="text-xs font-semibold text-slate-600">
                 <th className="py-3 px-6">Kode</th>
                 <th className="py-3 px-4">Mata Pelajaran</th>
                 <th className="py-3 px-4 text-right">Durasi</th>
@@ -142,16 +181,16 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({ onNavigateTa
                 <th className="py-3 px-6">Status</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-xs">
+            <tbody className="text-xs">
               {state.subjects.map((sub) => {
                 const qCount = state.questions.filter((q) => q.subjectId === sub.id).length;
                 const sesCount = state.sessions.filter((s) => s.subjectId === sub.id).length;
                 return (
-                  <tr key={sub.id} className="hover:bg-slate-50/70">
+                  <tr key={sub.id}>
                     <td className="py-3 px-6 font-mono font-semibold text-slate-700">
                       {sub.code}
                     </td>
-                    <td className="py-3 px-4 font-medium text-slate-900">{sub.name}</td>
+                    <td className="py-3 px-4 font-medium text-slate-800">{sub.name}</td>
                     <td className="py-3 px-4 text-right font-mono tabular-nums text-slate-600">
                       {sub.durationMinutes} mnt
                     </td>
@@ -179,10 +218,10 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({ onNavigateTa
       </div>
 
       {/* Recent Violations / Locked Sessions */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
+      <div className="neu-card overflow-hidden">
+        <div className="px-6 py-4 border-b neu-divider flex items-center justify-between gap-4">
           <div>
-            <h3 className="text-sm font-semibold text-slate-900">
+            <h3 className="text-sm font-bold text-slate-800">
               Log Sesi & Pelanggaran Terbaru
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -192,7 +231,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({ onNavigateTa
           <button
             type="button"
             onClick={() => onNavigateTab('recap')}
-            className="text-xs font-semibold text-blue-700 hover:underline whitespace-nowrap"
+            className="px-3.5 py-1.5 text-xs font-semibold neu-btn rounded-full cbt-text-primary whitespace-nowrap"
           >
             Buka Rekap & Reset
           </button>
@@ -204,9 +243,9 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({ onNavigateTa
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full text-left border-collapse neu-table">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
+                <tr className="text-xs font-semibold text-slate-600">
                   <th className="py-3 px-6">No. Peserta</th>
                   <th className="py-3 px-4">Nama Siswa</th>
                   <th className="py-3 px-4">Kelas</th>
@@ -216,50 +255,67 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({ onNavigateTa
                   <th className="py-3 px-6">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-xs">
-                {state.sessions.slice(0, 8).map((ses) => (
-                  <tr key={ses.id} className="hover:bg-slate-50/70">
-                    <td className="py-3 px-6 font-mono font-semibold text-slate-800">
-                      {ses.participantNumber}
-                    </td>
-                    <td className="py-3 px-4 font-medium text-slate-900">
-                      {ses.studentName}
-                    </td>
-                    <td className="py-3 px-4 text-slate-600">{ses.className}</td>
-                    <td className="py-3 px-4 text-slate-700">{ses.subjectName}</td>
-                    <td className="py-3 px-4 text-right font-mono tabular-nums">
-                      <span
-                        className={
-                          ses.violations.length > 0
-                            ? 'text-rose-700 font-semibold'
-                            : 'text-slate-500'
-                        }
-                      >
-                        {ses.violations.length}/3
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 text-right font-mono tabular-nums font-semibold text-slate-900">
-                      {ses.status === 'in_progress' ? '—' : ses.percentage.toFixed(1)}
-                    </td>
-                    <td className="py-3 px-6">
-                      <span
-                        className={`font-semibold ${
-                          ses.status === 'locked'
-                            ? 'text-rose-700'
-                            : ses.status === 'submitted'
-                              ? 'text-emerald-700'
-                              : 'text-amber-700'
-                        }`}
-                      >
-                        {ses.status === 'locked'
-                          ? 'Terkunci'
-                          : ses.status === 'submitted'
-                            ? 'Selesai'
-                            : 'Sedang Ujian'}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
+              <tbody className="text-xs">
+                {state.sessions.slice(0, 8).map((ses) => {
+                  const essayStatus = getSessionEssayStatus(
+                    ses,
+                    state.questions.filter((q) => q.subjectId === ses.subjectId)
+                  );
+                  const pendingEssay =
+                    ses.status !== 'in_progress' && essayStatus.needsManualGrading;
+
+                  return (
+                    <tr key={ses.id}>
+                      <td className="py-3 px-6 font-mono font-semibold text-slate-800">
+                        {ses.participantNumber}
+                      </td>
+                      <td className="py-3 px-4 font-medium text-slate-800">
+                        {ses.studentName}
+                      </td>
+                      <td className="py-3 px-4 text-slate-600">{ses.className}</td>
+                      <td className="py-3 px-4 text-slate-700">{ses.subjectName}</td>
+                      <td className="py-3 px-4 text-right font-mono tabular-nums">
+                        <span
+                          className={
+                            ses.violations.length > 0
+                              ? 'text-rose-700 font-semibold'
+                              : 'text-slate-500'
+                          }
+                        >
+                          {ses.violations.length}/3
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-right font-mono tabular-nums font-semibold text-slate-800">
+                        {ses.status === 'in_progress'
+                          ? '—'
+                          : pendingEssay
+                            ? `PG ${essayStatus.pgScore}/${essayStatus.pgMaxScore}`
+                            : essayStatus.percentage.toFixed(1)}
+                      </td>
+                      <td className="py-3 px-6">
+                        <span
+                          className={`font-semibold ${
+                            ses.status === 'in_progress'
+                              ? 'text-blue-700'
+                              : pendingEssay
+                                ? 'text-amber-700'
+                                : ses.status === 'locked'
+                                  ? 'text-rose-700'
+                                  : 'text-emerald-700'
+                          }`}
+                        >
+                          {ses.status === 'in_progress'
+                            ? 'Sedang Ujian'
+                            : pendingEssay
+                              ? 'Menunggu Essay'
+                              : ses.status === 'locked'
+                                ? 'Terkunci'
+                                : 'Selesai'}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

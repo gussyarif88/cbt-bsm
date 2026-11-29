@@ -7,17 +7,24 @@
     --font-body: "Public Sans", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
     --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-    --cbt-primary: #1d4ed8;
-    --cbt-primary-hover: #1e40af;
-    --cbt-soft-bg: #eff6ff;
-    --cbt-soft-text: #1e40af;
-    --cbt-soft-border: #bfdbfe;
+    --cbt-primary: #ffb300;
+    --cbt-primary-end: #ff8a00;
+    --cbt-primary-hover: #ea8c00;
+    --cbt-primary-glow: rgba(255, 145, 0, 0.34);
+    --cbt-soft-bg: #fff8e6;
+    --cbt-soft-text: #b45309;
+    --cbt-soft-border: #f59e0b;
+
+    --neu-surface: #ebeef2;
+    --neu-surface-inset: #e5e9ee;
+    --neu-shadow-dark: rgba(163, 177, 198, 0.56);
+    --neu-shadow-light: rgba(255, 255, 255, 0.92);
   }
 
   body {
     font-family: var(--font-body);
-    background-color: #f8fafc;
-    color: #0f172a;
+    background-color: var(--neu-surface);
+    color: #334155;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -40,32 +47,194 @@
   user-select: none;
 }
 
-/* Dynamic Theme Palette Utilities */
+.exam-protected textarea,
+.exam-protected input {
+  -webkit-user-select: text;
+  -moz-user-select: text;
+  -ms-user-select: text;
+  user-select: text;
+  pointer-events: auto;
+}
+
+/* Tactile Soft-Neumorphism Surfaces */
+.neu-card {
+  background-color: var(--neu-surface);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  border-radius: 20px;
+  box-shadow:
+    9px 9px 20px var(--neu-shadow-dark),
+    -9px -9px 20px var(--neu-shadow-light);
+}
+
+.neu-card-sm {
+  background-color: var(--neu-surface);
+  border: 1px solid rgba(255, 255, 255, 0.68);
+  border-radius: 16px;
+  box-shadow:
+    6px 6px 14px rgba(163, 177, 198, 0.5),
+    -6px -6px 14px var(--neu-shadow-light);
+}
+
+.neu-bar {
+  background-color: rgba(235, 238, 242, 0.94);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow:
+    0 6px 18px rgba(163, 177, 198, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.neu-footer {
+  background-color: rgba(235, 238, 242, 0.94);
+  backdrop-filter: blur(8px);
+  border-top: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow: 0 -4px 16px rgba(163, 177, 198, 0.25);
+}
+
+.neu-inset {
+  background-color: var(--neu-surface-inset);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  box-shadow:
+    inset 4px 4px 8px rgba(163, 177, 198, 0.6),
+    inset -4px -4px 8px var(--neu-shadow-light);
+  transition: box-shadow 180ms ease, background-color 180ms ease;
+}
+
+.neu-inset:focus-within,
+.neu-inset:focus {
+  outline: none;
+  background-color: #eceff4;
+  box-shadow:
+    inset 3px 3px 7px rgba(163, 177, 198, 0.65),
+    inset -3px -3px 7px var(--neu-shadow-light),
+    0 0 0 2px var(--cbt-primary-glow);
+}
+
+.neu-btn {
+  background: linear-gradient(145deg, #f3f5f8, #e2e6ec);
+  color: #475569;
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  box-shadow:
+    5px 5px 11px rgba(163, 177, 198, 0.54),
+    -5px -5px 11px rgba(255, 255, 255, 0.94);
+  transition: transform 140ms ease, box-shadow 180ms ease, color 160ms ease;
+}
+
+.neu-btn:hover:not(:disabled) {
+  color: #1e293b;
+  background: linear-gradient(145deg, #f7f9fb, #e5e9ef);
+}
+
+.neu-btn:active:not(:disabled) {
+  box-shadow:
+    inset 3px 3px 6px rgba(163, 177, 198, 0.6),
+    inset -3px -3px 6px rgba(255, 255, 255, 0.9);
+}
+
+.neu-icon-tile {
+  background: linear-gradient(145deg, #f3f5f8, #e2e6ec);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    4px 4px 9px rgba(163, 177, 198, 0.52),
+    -4px -4px 9px rgba(255, 255, 255, 0.94);
+}
+
+.neu-divider {
+  border-color: rgba(174, 184, 198, 0.38);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.78);
+}
+
+.neu-radio-outer {
+  background: var(--neu-surface);
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  box-shadow:
+    3px 3px 6px rgba(163, 177, 198, 0.55),
+    -3px -3px 6px rgba(255, 255, 255, 0.92);
+}
+
+.neu-radio-inner-empty {
+  background: var(--neu-surface-inset);
+  box-shadow:
+    inset 2px 2px 4px rgba(163, 177, 198, 0.55),
+    inset -2px -2px 4px rgba(255, 255, 255, 0.88);
+}
+
+.neu-radio-dot {
+  background: linear-gradient(135deg, var(--cbt-primary), var(--cbt-primary-end));
+  box-shadow: 0 2px 6px var(--cbt-primary-glow);
+}
+
+.neu-pill-active {
+  background: linear-gradient(145deg, #f6f8fa, #e7ebf0);
+  color: #1e293b;
+  box-shadow:
+    3px 3px 7px rgba(163, 177, 198, 0.52),
+    -3px -3px 7px rgba(255, 255, 255, 0.94);
+}
+
+/* Dynamic Theme Palette Utilities (Tactile Accent Gradient) */
 .cbt-btn-primary {
-  background-color: var(--cbt-primary);
+  background: linear-gradient(135deg, var(--cbt-primary), var(--cbt-primary-end));
   color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow:
+    4px 6px 14px var(--cbt-primary-glow),
+    -4px -4px 10px rgba(255, 255, 255, 0.85),
+    inset 0 1px 1px rgba(255, 255, 255, 0.4);
+  transition: transform 140ms ease, filter 160ms ease, box-shadow 180ms ease;
 }
+
 .cbt-btn-primary:hover:not(:disabled) {
-  background-color: var(--cbt-primary-hover);
+  filter: brightness(0.97);
 }
+
+.cbt-btn-primary:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
 .cbt-text-primary {
-  color: var(--cbt-primary);
+  color: var(--cbt-primary-end);
 }
+
 .cbt-border-primary {
   border-color: var(--cbt-primary);
 }
+
 .cbt-soft-active {
-  background-color: var(--cbt-soft-bg);
-  color: var(--cbt-soft-text);
-  border-color: var(--cbt-primary);
+  background: linear-gradient(145deg, #f4f6f9, #e5e9f0);
+  color: #1e293b;
+  border: 1px solid var(--cbt-soft-border);
+  box-shadow:
+    inset 3px 3px 6px rgba(163, 177, 198, 0.42),
+    inset -3px -3px 6px rgba(255, 255, 255, 0.9),
+    0 0 0 1px var(--cbt-primary-glow);
 }
+
 .cbt-nav-active {
-  border-bottom-color: var(--cbt-primary);
+  border-bottom-color: var(--cbt-primary-end);
   color: #0f172a;
 }
+
 .cbt-sidebar-active {
-  background-color: var(--cbt-primary);
+  background: linear-gradient(135deg, var(--cbt-primary), var(--cbt-primary-end));
   color: #ffffff;
+  box-shadow:
+    4px 5px 12px var(--cbt-primary-glow),
+    -3px -3px 8px rgba(255, 255, 255, 0.85);
+}
+
+/* Tactile Neumorphic Table Surface */
+.neu-table thead tr {
+  background-color: rgba(226, 231, 238, 0.7);
+  border-bottom: 1px solid rgba(174, 184, 198, 0.45);
+}
+
+.neu-table tbody tr {
+  border-bottom: 1px solid rgba(174, 184, 198, 0.28);
+}
+
+.neu-table tbody tr:hover {
+  background-color: rgba(255, 255, 255, 0.45);
 }
 
 /* Ensure KaTeX display math wraps cleanly without overflowing narrow viewports */

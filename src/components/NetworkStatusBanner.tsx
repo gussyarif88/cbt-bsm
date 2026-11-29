@@ -21,8 +21,8 @@ export const NetworkStatusBanner: React.FC<NetworkStatusBannerProps> = ({
   return (
     <div className="flex items-center gap-3 text-xs">
       <div
-        className={`inline-flex items-center gap-1.5 font-medium whitespace-nowrap shrink-0 ${
-          isOnline ? 'text-emerald-700' : 'text-rose-700'
+        className={`inline-flex items-center gap-2 font-semibold whitespace-nowrap shrink-0 ${
+          isOnline ? 'text-slate-700' : 'text-rose-700'
         }`}
         title={
           isOnline
@@ -30,17 +30,19 @@ export const NetworkStatusBanner: React.FC<NetworkStatusBannerProps> = ({
             : 'Offline — Jawaban tersimpan aman di penyimpanan lokal browser'
         }
       >
-        {isOnline ? (
-          <Wifi className="w-3.5 h-3.5 shrink-0" />
-        ) : (
-          <WifiOff className="w-3.5 h-3.5 shrink-0" />
-        )}
+        <span className="neu-icon-tile w-8 h-8 rounded-xl inline-flex items-center justify-center shrink-0">
+          {isOnline ? (
+            <Wifi className="w-3.5 h-3.5 cbt-text-primary" />
+          ) : (
+            <WifiOff className="w-3.5 h-3.5 text-rose-600" />
+          )}
+        </span>
         <span>{isOnline ? 'Koneksi Terhubung' : 'Koneksi Terputus'}</span>
       </div>
 
       {!compact && (
         <>
-          <span className="text-slate-300" aria-hidden="true">
+          <span className="text-slate-400" aria-hidden="true">
             ·
           </span>
           <span className="text-slate-600 tabular-nums whitespace-nowrap shrink-0">
@@ -58,9 +60,9 @@ export const NetworkStatusBanner: React.FC<NetworkStatusBannerProps> = ({
           type="button"
           onClick={onSyncNow}
           disabled={isSyncing}
-          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-md transition-colors disabled:opacity-60 whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold neu-btn rounded-xl disabled:opacity-60 whitespace-nowrap shrink-0"
         >
-          <RefreshCw className={`w-3 h-3 ${isSyncing ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`w-3 h-3 cbt-text-primary ${isSyncing ? 'animate-spin' : ''}`} />
           <span>{isSyncing ? 'Menyinkronkan...' : 'Sinkronkan'}</span>
         </button>
       )}

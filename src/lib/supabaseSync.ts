@@ -3,13 +3,16 @@ import {
   BackgroundStyleId,
   DatabaseState,
   ExamSession,
+  OptionKey,
   Question,
+  QuestionType,
   SchoolProfile,
   Student,
   Subject,
   SupabaseConfig,
   ThemePaletteId,
 } from '../types/cbt';
+import { isEssayQuestion } from './scoring';
 
 export const EXPECTED_TABLES = [
   'cbt_school_profile',
@@ -61,13 +64,18 @@ CREATE TABLE IF NOT EXISTS cbt_questions (
   id TEXT PRIMARY KEY,
   subject_id TEXT NOT NULL REFERENCES cbt_subjects(id) ON DELETE CASCADE,
   order_index INTEGER NOT NULL DEFAULT 1,
+  question_type TEXT NOT NULL DEFAULT 'multiple_choice',
   prompt TEXT NOT NULL,
   image_url TEXT,
   options JSONB NOT NULL,
   correct_option TEXT NOT NULL,
+  rubric_answer TEXT,
   weight INTEGER NOT NULL DEFAULT 10,
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+ALTER TABLE cbt_questions ADD COLUMN IF NOT EXISTS question_type TEXT DEFAULT 'multiple_choice';
+ALTER TABLE cbt_questions ADD COLUMN IF NOT EXISTS rubric_answer TEXT;
 
 CREATE TABLE IF NOT EXISTS cbt_exam_sessions (
   id TEXT PRIMARY KEY,
@@ -80,6 +88,9 @@ CREATE TABLE IF NOT EXISTS cbt_exam_sessions (
   submitted_at TIMESTAMPTZ,
   status TEXT NOT NULL,
   answers JSONB NOT NULL DEFAULT '{}'::jsonb,
+  essay_answers JSONB NOT NULL DEFAULT '{}'::jsonb,
+  essay_scores JSONB NOT NULL DEFAULT '{}'::jsonb,
+  essay_feedback JSONB NOT NULL DEFAULT '{}'::jsonb,
   doubtful_question_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
   violations JSONB NOT NULL DEFAULT '[]'::jsonb,
   score NUMERIC NOT NULL DEFAULT 0,
@@ -88,6 +99,10 @@ CREATE TABLE IF NOT EXISTS cbt_exam_sessions (
   submitted_reason TEXT,
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+ALTER TABLE cbt_exam_sessions ADD COLUMN IF NOT EXISTS essay_answers JSONB DEFAULT '{}'::jsonb;
+ALTER TABLE cbt_exam_sessions ADD COLUMN IF NOT EXISTS essay_scores JSONB DEFAULT '{}'::jsonb;
+ALTER TABLE cbt_exam_sessions ADD COLUMN IF NOT EXISTS essay_feedback JSONB DEFAULT '{}'::jsonb;
 
 -- Nonaktifkan RLS agar perangkat siswa & proktor dapat sinkron langsung via Anon Public Key
 ALTER TABLE cbt_school_profile DISABLE ROW LEVEL SECURITY;
@@ -245,6 +260,134 @@ async function upsertSchoolProfileRow(client: SupabaseClient, p: SchoolProfile) 
   if (error) throw new Error(`Profil Sekolah: ${error.message}`);
 }
 
+async function upsertQuestionsBatch(client: SupabaseClient, questions: Question[]) {
+  if (questions.length === 0) return;
+  const fullPayload = questions.map((q) => ({
+    id: q.id,
+    subject_id: q.subjectId,
+    order_index: q.orderIndex,
+    question_type: isEssayQuestion(q) ? 'essay' : 'multiple_choice',
+    prompt: q.prompt,
+    image_url: q.imageUrl ?? null,
+    options: q.options ?? { A: '', B: '', C: '', D: '', E: '' },
+    correct_option: q.correctOption ?? 'A',
+    rubric_answer: q.essayAnswerKey ?? null,
+    weight: q.weight,
+    updated_at: q.updatedAt,
+  }));
+  const { error } = await client.from('cbt_questions').upsert(fullPayload);
+  const errMsg = error?.message.toLowerCase() ?? '';
+  if (
+    error &&
+    (errMsg.includes('question_type') ||
+      errMsg.includes('rubric_answer') ||
+      errMsg.includes('schema cache'))
+  ) {
+    // Fallback for older Supabase cbt_questions tables without essay columns:
+    // encode essay metadata safely inside options JSONB so nothing is lost on sync.
+    const legacyPayload = questions.map((q) => {
+      const baseOpts = q.options ?? { A: '', B: '', C: '', D: '', E: '' };
+      const encodedOptions = isEssayQuestion(q)
+        ? {
+            ...baseOpts,
+            __questionType: 'essay',
+            ...(q.essayAnswerKey ? { __rubric: q.essayAnswerKey } : {}),
+          }
+        : baseOpts;
+      return {
+        id: q.id,
+        subject_id: q.subjectId,
+        order_index: q.orderIndex,
+        prompt: q.prompt,
+        image_url: q.imageUrl ?? null,
+        options: encodedOptions,
+        correct_option: q.correctOption ?? 'A',
+        weight: q.weight,
+        updated_at: q.updatedAt,
+      };
+    });
+    const retry = await client.from('cbt_questions').upsert(legacyPayload);
+    if (retry.error) throw new Error(`Bank Soal: ${retry.error.message}`);
+    return;
+  }
+  if (error) throw new Error(`Bank Soal: ${error.message}`);
+}
+
+async function upsertSessionsBatch(client: SupabaseClient, sessions: ExamSession[]) {
+  if (sessions.length === 0) return;
+  const fullPayload = sessions.map((ses) => ({
+    id: ses.id,
+    participant_number: ses.participantNumber,
+    student_name: ses.studentName,
+    class_name: ses.className,
+    subject_id: ses.subjectId,
+    subject_name: ses.subjectName,
+    started_at: ses.startedAt,
+    submitted_at: ses.submittedAt ?? null,
+    status: ses.status,
+    answers: ses.answers,
+    essay_answers: ses.essayAnswers ?? {},
+    essay_scores: ses.essayScores ?? {},
+    essay_feedback: ses.essayFeedback ?? {},
+    doubtful_question_ids: ses.doubtfulQuestionIds,
+    violations: ses.violations,
+    score: ses.score,
+    max_score: ses.maxScore,
+    percentage: ses.percentage,
+    submitted_reason: ses.submittedReason ?? null,
+    updated_at: ses.updatedAt,
+  }));
+  const { error } = await client.from('cbt_exam_sessions').upsert(fullPayload);
+  const errMsg = error?.message.toLowerCase() ?? '';
+  if (
+    error &&
+    (errMsg.includes('essay_answers') ||
+      errMsg.includes('essay_scores') ||
+      errMsg.includes('essay_feedback') ||
+      errMsg.includes('schema cache'))
+  ) {
+    // Fallback for older Supabase cbt_exam_sessions tables without essay columns:
+    // encode essay answers/scores/feedback inside answers JSONB.
+    const legacyPayload = sessions.map((ses) => {
+      const hasEssayData =
+        Object.keys(ses.essayAnswers ?? {}).length > 0 ||
+        Object.keys(ses.essayScores ?? {}).length > 0 ||
+        Object.keys(ses.essayFeedback ?? {}).length > 0;
+      const encodedAnswers = hasEssayData
+        ? {
+            ...ses.answers,
+            __essayAnswers: ses.essayAnswers ?? {},
+            __essayScores: ses.essayScores ?? {},
+            __essayFeedback: ses.essayFeedback ?? {},
+          }
+        : ses.answers;
+      return {
+        id: ses.id,
+        participant_number: ses.participantNumber,
+        student_name: ses.studentName,
+        class_name: ses.className,
+        subject_id: ses.subjectId,
+        subject_name: ses.subjectName,
+        started_at: ses.startedAt,
+        submitted_at: ses.submittedAt ?? null,
+        status: ses.status,
+        answers: encodedAnswers,
+        doubtful_question_ids: ses.doubtfulQuestionIds,
+        violations: ses.violations,
+        score: ses.score,
+        max_score: ses.maxScore,
+        percentage: ses.percentage,
+        submitted_reason: ses.submittedReason ?? null,
+        updated_at: ses.updatedAt,
+      };
+    });
+    const retry = await client.from('cbt_exam_sessions').upsert(legacyPayload);
+    if (retry.error) throw new Error(`Sesi Ujian: ${retry.error.message}`);
+    return;
+  }
+  if (error) throw new Error(`Sesi Ujian: ${error.message}`);
+}
+
 export async function migrateLocalToCloud(state: DatabaseState): Promise<{
   ok: boolean;
   message: string;
@@ -286,47 +429,8 @@ export async function migrateLocalToCloud(state: DatabaseState): Promise<{
       if (subjErr) throw new Error(`Mata Pelajaran: ${subjErr.message}`);
     }
 
-    if (state.questions.length > 0) {
-      const { error: qErr } = await client.from('cbt_questions').upsert(
-        state.questions.map((q) => ({
-          id: q.id,
-          subject_id: q.subjectId,
-          order_index: q.orderIndex,
-          prompt: q.prompt,
-          image_url: q.imageUrl ?? null,
-          options: q.options,
-          correct_option: q.correctOption,
-          weight: q.weight,
-          updated_at: q.updatedAt,
-        }))
-      );
-      if (qErr) throw new Error(`Bank Soal: ${qErr.message}`);
-    }
-
-    if (state.sessions.length > 0) {
-      const { error: sesErr } = await client.from('cbt_exam_sessions').upsert(
-        state.sessions.map((ses) => ({
-          id: ses.id,
-          participant_number: ses.participantNumber,
-          student_name: ses.studentName,
-          class_name: ses.className,
-          subject_id: ses.subjectId,
-          subject_name: ses.subjectName,
-          started_at: ses.startedAt,
-          submitted_at: ses.submittedAt ?? null,
-          status: ses.status,
-          answers: ses.answers,
-          doubtful_question_ids: ses.doubtfulQuestionIds,
-          violations: ses.violations,
-          score: ses.score,
-          max_score: ses.maxScore,
-          percentage: ses.percentage,
-          submitted_reason: ses.submittedReason ?? null,
-          updated_at: ses.updatedAt,
-        }))
-      );
-      if (sesErr) throw new Error(`Sesi Ujian: ${sesErr.message}`);
-    }
+    await upsertQuestionsBatch(client, state.questions);
+    await upsertSessionsBatch(client, state.sessions);
 
     return {
       ok: true,
@@ -424,57 +528,168 @@ export async function pullCloudToLocal(
       updatedAt: row.updated_at ?? new Date().toISOString(),
     }));
 
-    const cloudQuestions: Question[] = (questionsRes.data ?? []).map((row) => ({
-      id: row.id,
-      subjectId: row.subject_id,
-      orderIndex: Number(row.order_index),
-      prompt: row.prompt,
-      imageUrl: row.image_url ?? undefined,
-      options: row.options,
-      correctOption: row.correct_option,
-      weight: Number(row.weight),
-      updatedAt: row.updated_at ?? new Date().toISOString(),
-    }));
-
-    const cloudSessions: ExamSession[] = (sessionsRes.data ?? []).map((row) => ({
-      id: row.id,
-      participantNumber: row.participant_number,
-      studentName: row.student_name,
-      className: row.class_name,
-      subjectId: row.subject_id,
-      subjectName: row.subject_name,
-      startedAt: row.started_at,
-      submittedAt: row.submitted_at ?? undefined,
-      status: row.status,
-      answers: row.answers ?? {},
-      doubtfulQuestionIds: row.doubtful_question_ids ?? [],
-      violations: row.violations ?? [],
-      score: Number(row.score),
-      maxScore: Number(row.max_score),
-      percentage: Number(row.percentage),
-      submittedReason: row.submitted_reason ?? undefined,
-      updatedAt: row.updated_at ?? new Date().toISOString(),
-    }));
-
-    // Preserve any locally queued sessions that haven't been flushed to Cloud yet
-    let mergedSessions = cloudSessions;
-    if (preservePendingQueue && current.syncQueue.length > 0) {
-      const pendingSessionIds = new Set(
-        current.syncQueue.filter((q) => q.entity === 'session').map((q) => q.recordId)
+    const cloudQuestions: Question[] = (questionsRes.data ?? []).map((row) => {
+      const rawOpts =
+        row.options && typeof row.options === 'object'
+          ? (row.options as Record<string, unknown>)
+          : {};
+      const cleanOptions: Record<OptionKey, string> = {
+        A: typeof rawOpts.A === 'string' ? rawOpts.A : '',
+        B: typeof rawOpts.B === 'string' ? rawOpts.B : '',
+        C: typeof rawOpts.C === 'string' ? rawOpts.C : '',
+        D: typeof rawOpts.D === 'string' ? rawOpts.D : '',
+        E: typeof rawOpts.E === 'string' ? rawOpts.E : '',
+      };
+      const hasAnyOpt = Boolean(
+        cleanOptions.A.trim() ||
+          cleanOptions.B.trim() ||
+          cleanOptions.C.trim() ||
+          cleanOptions.D.trim() ||
+          cleanOptions.E.trim()
       );
-      if (pendingSessionIds.size > 0) {
-        const localPendingSessions = current.sessions.filter((s) => pendingSessionIds.has(s.id));
-        const filteredCloud = cloudSessions.filter((s) => !pendingSessionIds.has(s.id));
-        mergedSessions = [...localPendingSessions, ...filteredCloud];
+      const rawType =
+        (row.question_type as string | undefined) ??
+        (rawOpts.__questionType as string | undefined);
+      const questionType: QuestionType =
+        rawType === 'essay' || !hasAnyOpt ? 'essay' : 'multiple_choice';
+      const essayAnswerKey =
+        (row.rubric_answer as string | null | undefined) ??
+        (typeof rawOpts.__rubric === 'string' ? rawOpts.__rubric : undefined) ??
+        undefined;
+
+      return {
+        id: row.id,
+        subjectId: row.subject_id,
+        orderIndex: Number(row.order_index),
+        questionType,
+        prompt: row.prompt,
+        imageUrl: row.image_url ?? undefined,
+        options: cleanOptions,
+        correctOption: row.correct_option ?? 'A',
+        essayAnswerKey,
+        weight: Number(row.weight),
+        updatedAt: row.updated_at ?? new Date().toISOString(),
+      };
+    });
+
+    const cloudSessions: ExamSession[] = (sessionsRes.data ?? []).map((row) => {
+      const rawAnswers =
+        row.answers && typeof row.answers === 'object'
+          ? (row.answers as Record<string, unknown>)
+          : {};
+      const cleanAnswers: Record<string, OptionKey> = {};
+      for (const [k, v] of Object.entries(rawAnswers)) {
+        if (k.startsWith('__')) continue;
+        if (v === 'A' || v === 'B' || v === 'C' || v === 'D' || v === 'E') {
+          cleanAnswers[k] = v;
+        }
       }
+      const embeddedEssayAnswers =
+        rawAnswers.__essayAnswers && typeof rawAnswers.__essayAnswers === 'object'
+          ? (rawAnswers.__essayAnswers as Record<string, string>)
+          : {};
+      const embeddedEssayScores =
+        rawAnswers.__essayScores && typeof rawAnswers.__essayScores === 'object'
+          ? (rawAnswers.__essayScores as Record<string, number>)
+          : {};
+      const embeddedEssayFeedback =
+        rawAnswers.__essayFeedback && typeof rawAnswers.__essayFeedback === 'object'
+          ? (rawAnswers.__essayFeedback as Record<string, string>)
+          : {};
+
+      const nativeEssayAnswers =
+        row.essay_answers && typeof row.essay_answers === 'object'
+          ? (row.essay_answers as Record<string, string>)
+          : {};
+      const nativeEssayScores =
+        row.essay_scores && typeof row.essay_scores === 'object'
+          ? (row.essay_scores as Record<string, number>)
+          : {};
+      const nativeEssayFeedback =
+        row.essay_feedback && typeof row.essay_feedback === 'object'
+          ? (row.essay_feedback as Record<string, string>)
+          : {};
+
+      return {
+        id: row.id,
+        participantNumber: row.participant_number,
+        studentName: row.student_name,
+        className: row.class_name,
+        subjectId: row.subject_id,
+        subjectName: row.subject_name,
+        startedAt: row.started_at,
+        submittedAt: row.submitted_at ?? undefined,
+        status: row.status,
+        answers: cleanAnswers,
+        essayAnswers:
+          Object.keys(nativeEssayAnswers).length > 0
+            ? nativeEssayAnswers
+            : embeddedEssayAnswers,
+        essayScores:
+          Object.keys(nativeEssayScores).length > 0
+            ? nativeEssayScores
+            : embeddedEssayScores,
+        essayFeedback:
+          Object.keys(nativeEssayFeedback).length > 0
+            ? nativeEssayFeedback
+            : embeddedEssayFeedback,
+        doubtfulQuestionIds: row.doubtful_question_ids ?? [],
+        violations: row.violations ?? [],
+        score: Number(row.score),
+        maxScore: Number(row.max_score),
+        percentage: Number(row.percentage),
+        submittedReason: row.submitted_reason ?? undefined,
+        updatedAt: row.updated_at ?? new Date().toISOString(),
+      };
+    });
+
+    // Preserve any locally queued items that haven't been flushed to Cloud yet
+    let mergedStudents =
+      cloudStudents.length > 0 || !preservePendingQueue
+        ? cloudStudents.length > 0
+          ? cloudStudents
+          : current.students
+        : current.students;
+    let mergedSubjects = cloudSubjects.length > 0 ? cloudSubjects : current.subjects;
+    let mergedQuestions = cloudQuestions.length > 0 ? cloudQuestions : current.questions;
+    let mergedSessions = cloudSessions;
+
+    if (preservePendingQueue && current.syncQueue.length > 0) {
+      const mergePending = <T extends { id: string }>(
+        entity: DatabaseState['syncQueue'][number]['entity'],
+        cloudList: T[],
+        localList: T[]
+      ): T[] => {
+        const upserts = new Set(
+          current.syncQueue
+            .filter((item) => item.entity === entity && item.action === 'upsert')
+            .map((item) => item.recordId)
+        );
+        const deletes = new Set(
+          current.syncQueue
+            .filter((item) => item.entity === entity && item.action === 'delete')
+            .map((item) => item.recordId)
+        );
+        if (upserts.size === 0 && deletes.size === 0) return cloudList;
+        const localUpserted = localList.filter((rec) => upserts.has(rec.id));
+        const keptCloud = cloudList.filter(
+          (rec) => !upserts.has(rec.id) && !deletes.has(rec.id)
+        );
+        return [...localUpserted, ...keptCloud];
+      };
+
+      mergedStudents = mergePending('student', mergedStudents, current.students);
+      mergedSubjects = mergePending('subject', mergedSubjects, current.subjects);
+      mergedQuestions = mergePending('question', mergedQuestions, current.questions);
+      mergedSessions = mergePending('session', cloudSessions, current.sessions);
     }
 
     const nextState: DatabaseState = {
       ...current,
       schoolProfile,
-      students: cloudStudents.length > 0 || !preservePendingQueue ? (cloudStudents.length > 0 ? cloudStudents : current.students) : current.students,
-      subjects: cloudSubjects.length > 0 ? cloudSubjects : current.subjects,
-      questions: cloudQuestions.length > 0 ? cloudQuestions : current.questions,
+      students: mergedStudents,
+      subjects: mergedSubjects,
+      questions: mergedQuestions,
       sessions: mergedSessions,
       syncQueue: preservePendingQueue ? current.syncQueue : [],
       supabaseConfig: {
@@ -555,18 +770,7 @@ export async function processSyncQueue(state: DatabaseState): Promise<{
         } else {
           const q = state.questions.find((x) => x.id === item.recordId);
           if (q) {
-            const { error } = await client.from('cbt_questions').upsert({
-              id: q.id,
-              subject_id: q.subjectId,
-              order_index: q.orderIndex,
-              prompt: q.prompt,
-              image_url: q.imageUrl ?? null,
-              options: q.options,
-              correct_option: q.correctOption,
-              weight: q.weight,
-              updated_at: q.updatedAt,
-            });
-            if (error) throw error;
+            await upsertQuestionsBatch(client, [q]);
           }
         }
       } else if (item.entity === 'session') {
@@ -576,26 +780,7 @@ export async function processSyncQueue(state: DatabaseState): Promise<{
         } else {
           const ses = state.sessions.find((x) => x.id === item.recordId);
           if (ses) {
-            const { error } = await client.from('cbt_exam_sessions').upsert({
-              id: ses.id,
-              participant_number: ses.participantNumber,
-              student_name: ses.studentName,
-              class_name: ses.className,
-              subject_id: ses.subjectId,
-              subject_name: ses.subjectName,
-              started_at: ses.startedAt,
-              submitted_at: ses.submittedAt ?? null,
-              status: ses.status,
-              answers: ses.answers,
-              doubtful_question_ids: ses.doubtfulQuestionIds,
-              violations: ses.violations,
-              score: ses.score,
-              max_score: ses.maxScore,
-              percentage: ses.percentage,
-              submitted_reason: ses.submittedReason ?? null,
-              updated_at: ses.updatedAt,
-            });
-            if (error) throw error;
+            await upsertSessionsBatch(client, [ses]);
           }
         }
       }
