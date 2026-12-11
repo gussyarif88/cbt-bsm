@@ -7,6 +7,7 @@ interface NetworkStatusBannerProps {
   isSyncing: boolean;
   hasSupabase: boolean;
   onSyncNow: () => void;
+  onOpenDatabase?: () => void;
   syncError?: string | null;
   compact?: boolean;
 }
@@ -17,6 +18,7 @@ export const NetworkStatusBanner: React.FC<NetworkStatusBannerProps> = ({
   isSyncing,
   hasSupabase,
   onSyncNow,
+  onOpenDatabase,
   syncError = null,
   compact = false,
 }) => {
@@ -53,15 +55,33 @@ export const NetworkStatusBanner: React.FC<NetworkStatusBannerProps> = ({
             }`}
             title={syncError ?? undefined}
           >
-            {isSyncing
-              ? 'Menyinkronkan ke Cloud...'
-              : pendingCount > 0
-                ? syncError
-                  ? `${pendingCount} antrean tertahan (cek Database)`
-                  : `${pendingCount} data lokal menunggu sinkronisasi`
-                : hasSupabase
-                  ? 'Tersinkron ke Cloud'
-                  : 'Mode Local-First Aktif'}
+            {isSyncing ? (
+              'Menyinkronkan ke Cloud...'
+            ) : pendingCount > 0 ? (
+              syncError ? (
+                onOpenDatabase ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span>{pendingCount} antrean tertahan</span>
+                    <button
+                      type="button"
+                      onClick={onOpenDatabase}
+                      className="underline font-bold text-amber-800 hover:text-amber-950"
+                      title={syncError}
+                    >
+                      Cek Database
+                    </button>
+                  </span>
+                ) : (
+                  `${pendingCount} antrean tertahan`
+                )
+              ) : (
+                `${pendingCount} data lokal menunggu sinkronisasi`
+              )
+            ) : hasSupabase ? (
+              'Tersinkron ke Cloud'
+            ) : (
+              'Mode Local-First Aktif'
+            )}
           </span>
         </>
       )}

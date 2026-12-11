@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Award,
   BookOpen,
@@ -40,12 +40,26 @@ const NAV_ITEMS: { id: AdminTab; label: string; icon: React.ComponentType<{ clas
   { id: 'database', label: 'Integrasi Database', icon: Database },
 ];
 
-export const AdminDashboard: React.FC = () => {
-  const { state, updateSchoolProfile } = useCbt();
+interface AdminDashboardProps {
+  databaseRequestKey?: number;
+}
+
+export const AdminDashboard: React.FC<AdminDashboardProps> = ({
+  databaseRequestKey = 0,
+}) => {
+  const { state, syncError, updateSchoolProfile } = useCbt();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [passwordInput, setPasswordInput] = useState('');
   const [loginError, setLoginError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<AdminTab>('overview');
+  const [activeTab, setActiveTab] = useState<AdminTab>(
+    databaseRequestKey > 0 ? 'database' : 'overview'
+  );
+
+  useEffect(() => {
+    if (databaseRequestKey > 0) {
+      setActiveTab('database');
+    }
+  }, [databaseRequestKey]);
 
   const activePaletteId = state.schoolProfile.themePalette ?? 'amber';
 
@@ -172,19 +186,34 @@ export const AdminDashboard: React.FC = () => {
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
+              const showQueueBadge =
+                item.id === 'database' && state.syncQueue.length > 0;
               return (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap shrink-0 text-left ${
+                  className={`flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap shrink-0 text-left ${
                     isActive
                       ? 'cbt-sidebar-active'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-white/40'
                   }`}
                 >
-                  <Icon className="w-4 h-4 shrink-0" />
-                  <span>{item.label}</span>
+                  <span className="flex items-center gap-2.5">
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span>{item.label}</span>
+                  </span>
+                  {showQueueBadge && (
+                    <span
+                      className={`px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-md tabular-nums ${
+                        syncError
+                          ? 'bg-rose-100 text-rose-700'
+                          : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      {state.syncQueue.length}
+                    </span>
+                  )}
                 </button>
               );
             })}

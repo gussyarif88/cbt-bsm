@@ -32,8 +32,9 @@ interface CbtContextValue {
   isSyncing: boolean;
   lastSyncMessage: string | null;
   syncError: string | null;
-  triggerSyncNow: () => Promise<void>;
+  triggerSyncNow: () => Promise<{ synced: number; failed: number; firstError: string | null }>;
   clearFailedSyncItems: () => void;
+  removeSyncQueueItem: (itemId: string) => void;
   replaceFullState: (nextState: DatabaseState) => void;
   updateSchoolProfile: (patch: Partial<SchoolProfile>) => void;
   updateSupabaseConfig: (patch: Partial<SupabaseConfig>) => void;
@@ -162,7 +163,9 @@ export const CbtProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const runSyncQueue = useCallback(
-    async (includeExhausted: boolean) => {
+    async (
+      includeExhausted: boolean
+    ): Promise<{ synced: number; failed: number; firstError: string | null }> => {
       const current = stateRef.current;
       const hasWork = includeExhausted
         ? current.syncQueue.length > 0
@@ -175,7 +178,7 @@ export const CbtProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         !current.supabaseConfig.anonKey.trim() ||
         !hasWork
       ) {
-        return;
+        return { synced: 0, failed: 0, firstError: null };
       }
 
       const sentAtById = new Map(current.syncQueue.map((q) => [q.id, q.createdAt]));
@@ -183,7 +186,8 @@ export const CbtProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setIsSyncing(true);
       try {
         const { syncedIds, errors } = await processSyncQueue(current, includeExhausted);
-        if (syncedIds.length > 0 || Object.keys(errors).length > 0) {
+        const errorEntries = Object.values(errors);
+        if (syncedIds.length > 0 || errorEntries.length > 0) {
           commitState((prev) => ({
             ...prev,
             syncQueue: prev.syncQueue
@@ -211,6 +215,11 @@ export const CbtProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (syncedIds.length > 0) {
           setLastSyncMessage(`${syncedIds.length} pembaruan tersinkron ke Supabase Cloud.`);
         }
+        return {
+          synced: syncedIds.length,
+          failed: errorEntries.length,
+          firstError: errorEntries[0] ?? null,
+        };
       } finally {
         isSyncingRef.current = false;
         setIsSyncing(false);
@@ -220,7 +229,7 @@ export const CbtProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const triggerSyncNow = useCallback(async () => {
-    await runSyncQueue(true);
+    return runSyncQueue(true);
   }, [runSyncQueue]);
 
   const clearFailedSyncItems = useCallback(() => {
@@ -229,6 +238,16 @@ export const CbtProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       syncQueue: prev.syncQueue.filter((item) => !item.lastError && (item.attempts ?? 0) < 3),
     }));
   }, [commitState]);
+
+  const removeSyncQueueItem = useCallback(
+    (itemId: string) => {
+      commitState((prev) => ({
+        ...prev,
+        syncQueue: prev.syncQueue.filter((item) => item.id !== itemId),
+      }));
+    },
+    [commitState]
+  );
 
   // Fast debounced push with exponential backoff; stops retrying automatically after 3 failed attempts
   useEffect(() => {
@@ -864,6 +883,7 @@ export const CbtProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         syncError,
         triggerSyncNow,
         clearFailedSyncItems,
+        removeSyncQueueItem,
         replaceFullState,
         updateSchoolProfile,
         updateSupabaseConfig,

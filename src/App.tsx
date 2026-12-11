@@ -54,11 +54,17 @@ class AppErrorBoundary extends React.Component<
 const CbtShell: React.FC = () => {
   const { state, isOnline, isSyncing, syncError, triggerSyncNow } = useCbt();
   const [route, setRoute] = useState<AppRoute>('student');
+  const [adminDatabaseRequestKey, setAdminDatabaseRequestKey] = useState(0);
   const [activeExam, setActiveExam] = useState<{
     student: Student;
     subject: Subject;
     sessionId: string;
   } | null>(null);
+
+  const handleOpenDatabaseTab = () => {
+    setRoute('admin');
+    setAdminDatabaseRequestKey((k) => k + 1);
+  };
 
   if (route === 'exam' && activeExam) {
     return (
@@ -128,13 +134,14 @@ const CbtShell: React.FC = () => {
                 state.supabaseConfig.url && state.supabaseConfig.anonKey
               )}
               onSyncNow={triggerSyncNow}
+              onOpenDatabase={handleOpenDatabaseTab}
             />
           </div>
         </div>
       </header>
 
       {/* Mobile Compact Network Indicator */}
-      <div className="md:hidden neu-bar px-4 py-2 flex items-center justify-between">
+      <div className="md:hidden neu-bar px-4 py-2 flex items-center justify-between gap-2">
         <NetworkStatusBanner
           isOnline={isOnline}
           pendingCount={state.syncQueue.length}
@@ -144,11 +151,22 @@ const CbtShell: React.FC = () => {
             state.supabaseConfig.url && state.supabaseConfig.anonKey
           )}
           onSyncNow={triggerSyncNow}
+          onOpenDatabase={handleOpenDatabaseTab}
           compact
         />
-        <span className="text-xs text-slate-500 tabular-nums">
-          {state.syncQueue.length} antrean lokal
-        </span>
+        {syncError && state.syncQueue.length > 0 ? (
+          <button
+            type="button"
+            onClick={handleOpenDatabaseTab}
+            className="text-xs font-semibold text-amber-800 underline tabular-nums"
+          >
+            {state.syncQueue.length} tertahan · Cek Database
+          </button>
+        ) : (
+          <span className="text-xs text-slate-500 tabular-nums">
+            {state.syncQueue.length} antrean lokal
+          </span>
+        )}
       </div>
 
       <main className="flex-1">
@@ -168,7 +186,7 @@ const CbtShell: React.FC = () => {
               </div>
             }
           >
-            <AdminDashboard />
+            <AdminDashboard databaseRequestKey={adminDatabaseRequestKey} />
           </Suspense>
         )}
       </main>

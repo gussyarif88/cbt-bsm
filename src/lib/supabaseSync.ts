@@ -27,6 +27,33 @@ function extractErrorMessage(err: unknown): string {
   return 'Gagal menyinkronkan data ke Supabase';
 }
 
+export function explainSupabaseSyncError(errMsg: string): string {
+  const lower = errMsg.toLowerCase();
+  if (lower.includes('row-level security') || lower.includes('permission denied')) {
+    return 'Kebijakan RLS Supabase memblokir akses. Jalankan Skema SQL terbaru di Supabase SQL Editor agar RLS dinonaktifkan.';
+  }
+  if (
+    lower.includes('does not exist') ||
+    lower.includes('could not find the table') ||
+    (lower.includes('relation') && lower.includes('cbt_'))
+  ) {
+    return 'Tabel atau kolom CBT belum lengkap di Supabase. Salin Skema SQL di bagian bawah halaman ini lalu jalankan di Supabase SQL Editor.';
+  }
+  if (lower.includes('foreign key') || lower.includes('subject_id')) {
+    return 'Data soal mengacu ke mata pelajaran yang belum ada di Supabase. Klik "Migrasi Data Lokal ke Cloud" atau "Proses Antrean Sekarang".';
+  }
+  if (lower.includes('participant_number') || lower.includes('unique')) {
+    return 'Nomor peserta bentrok dengan data yang sudah ada di Supabase. Coba proses ulang atau jalankan Migrasi Data Lokal ke Cloud.';
+  }
+  if (lower.includes('failed to fetch') || lower.includes('networkerror') || lower.includes('load failed')) {
+    return 'Tidak dapat terhubung ke server Supabase. Periksa koneksi internet serta Supabase Project URL & Anon Key.';
+  }
+  if (lower.includes('invalid input syntax for type integer')) {
+    return 'Terdapat nilai desimal pada kolom angka bulat (KKM/Durasi/Bobot). Klik "Proses Antrean Sekarang" untuk mengirim nilai yang sudah dibulatkan.';
+  }
+  return 'Periksa koneksi Supabase dan pastikan Skema SQL terbaru sudah dijalankan, lalu klik "Proses Antrean Sekarang".';
+}
+
 export const EXPECTED_TABLES = [
   'cbt_school_profile',
   'cbt_students',
@@ -240,17 +267,17 @@ export async function testSupabaseConnection(config: SupabaseConfig): Promise<Co
 
 async function upsertSchoolProfileRow(client: SupabaseClient, p: SchoolProfile) {
   const payload = {
-    id: p.id,
-    school_name: p.schoolName,
-    academic_year: p.academicYear,
-    kkm: p.kkm,
-    admin_password: p.adminPassword,
+    id: p.id || 'default-school',
+    school_name: p.schoolName?.trim() || 'Sekolah CBT',
+    academic_year: p.academicYear?.trim() || '2026/2027',
+    kkm: Number.isFinite(Number(p.kkm)) ? Math.round(Number(p.kkm)) : 75,
+    admin_password: p.adminPassword || 'admin123',
     logo_url: p.logoUrl ?? null,
     theme_palette: p.themePalette ?? 'cobalt',
     background_style: p.backgroundStyle ?? 'slate',
     background_color: p.backgroundColor ?? '#f8fafc',
     background_image_url: p.backgroundImageUrl ?? null,
-    updated_at: p.updatedAt,
+    updated_at: p.updatedAt || new Date().toISOString(),
   };
   const { error } = await client.from('cbt_school_profile').upsert(payload);
   const errMsg = error?.message.toLowerCase() ?? '';
@@ -280,15 +307,15 @@ async function upsertQuestionsBatch(client: SupabaseClient, questions: Question[
   const fullPayload = questions.map((q) => ({
     id: q.id,
     subject_id: q.subjectId,
-    order_index: q.orderIndex,
+    order_index: Number.isFinite(Number(q.orderIndex)) ? Math.max(1, Math.round(Number(q.orderIndex))) : 1,
     question_type: isEssayQuestion(q) ? 'essay' : 'multiple_choice',
-    prompt: q.prompt,
+    prompt: q.prompt?.trim() ? q.prompt : '-',
     image_url: q.imageUrl ?? null,
     options: q.options ?? { A: '', B: '', C: '', D: '', E: '' },
-    correct_option: q.correctOption ?? 'A',
+    correct_option: q.correctOption || 'A',
     rubric_answer: q.essayAnswerKey ?? null,
-    weight: q.weight,
-    updated_at: q.updatedAt,
+    weight: Number.isFinite(Number(q.weight)) ? Math.max(1, Math.round(Number(q.weight))) : 10,
+    updated_at: q.updatedAt || new Date().toISOString(),
   }));
   const { error } = await client.from('cbt_questions').upsert(fullPayload);
   const errMsg = error?.message.toLowerCase() ?? '';
@@ -312,13 +339,13 @@ async function upsertQuestionsBatch(client: SupabaseClient, questions: Question[
       return {
         id: q.id,
         subject_id: q.subjectId,
-        order_index: q.orderIndex,
-        prompt: q.prompt,
+        order_index: Number.isFinite(Number(q.orderIndex)) ? Math.max(1, Math.round(Number(q.orderIndex))) : 1,
+        prompt: q.prompt?.trim() ? q.prompt : '-',
         image_url: q.imageUrl ?? null,
         options: encodedOptions,
-        correct_option: q.correctOption ?? 'A',
-        weight: q.weight,
-        updated_at: q.updatedAt,
+        correct_option: q.correctOption || 'A',
+        weight: Number.isFinite(Number(q.weight)) ? Math.max(1, Math.round(Number(q.weight))) : 10,
+        updated_at: q.updatedAt || new Date().toISOString(),
       };
     });
     const retry = await client.from('cbt_questions').upsert(legacyPayload);
@@ -340,17 +367,17 @@ async function upsertSessionsBatch(client: SupabaseClient, sessions: ExamSession
     started_at: ses.startedAt,
     submitted_at: ses.submittedAt ?? null,
     status: ses.status,
-    answers: ses.answers,
+    answers: ses.answers ?? {},
     essay_answers: ses.essayAnswers ?? {},
     essay_scores: ses.essayScores ?? {},
     essay_feedback: ses.essayFeedback ?? {},
-    doubtful_question_ids: ses.doubtfulQuestionIds,
-    violations: ses.violations,
-    score: ses.score,
-    max_score: ses.maxScore,
-    percentage: ses.percentage,
+    doubtful_question_ids: ses.doubtfulQuestionIds ?? [],
+    violations: ses.violations ?? [],
+    score: Number.isFinite(Number(ses.score)) ? Number(ses.score) : 0,
+    max_score: Number.isFinite(Number(ses.maxScore)) ? Number(ses.maxScore) : 100,
+    percentage: Number.isFinite(Number(ses.percentage)) ? Number(ses.percentage) : 0,
     submitted_reason: ses.submittedReason ?? null,
-    updated_at: ses.updatedAt,
+    updated_at: ses.updatedAt || new Date().toISOString(),
   }));
   const { error } = await client.from('cbt_exam_sessions').upsert(fullPayload);
   const errMsg = error?.message.toLowerCase() ?? '';
@@ -370,12 +397,12 @@ async function upsertSessionsBatch(client: SupabaseClient, sessions: ExamSession
         Object.keys(ses.essayFeedback ?? {}).length > 0;
       const encodedAnswers = hasEssayData
         ? {
-            ...ses.answers,
+            ...(ses.answers ?? {}),
             __essayAnswers: ses.essayAnswers ?? {},
             __essayScores: ses.essayScores ?? {},
             __essayFeedback: ses.essayFeedback ?? {},
           }
-        : ses.answers;
+        : (ses.answers ?? {});
       return {
         id: ses.id,
         participant_number: ses.participantNumber,
@@ -387,13 +414,13 @@ async function upsertSessionsBatch(client: SupabaseClient, sessions: ExamSession
         submitted_at: ses.submittedAt ?? null,
         status: ses.status,
         answers: encodedAnswers,
-        doubtful_question_ids: ses.doubtfulQuestionIds,
-        violations: ses.violations,
-        score: ses.score,
-        max_score: ses.maxScore,
-        percentage: ses.percentage,
+        doubtful_question_ids: ses.doubtfulQuestionIds ?? [],
+        violations: ses.violations ?? [],
+        score: Number.isFinite(Number(ses.score)) ? Number(ses.score) : 0,
+        max_score: Number.isFinite(Number(ses.maxScore)) ? Number(ses.maxScore) : 100,
+        percentage: Number.isFinite(Number(ses.percentage)) ? Number(ses.percentage) : 0,
         submitted_reason: ses.submittedReason ?? null,
-        updated_at: ses.updatedAt,
+        updated_at: ses.updatedAt || new Date().toISOString(),
       };
     });
     const retry = await client.from('cbt_exam_sessions').upsert(legacyPayload);
@@ -426,7 +453,34 @@ export async function migrateLocalToCloud(state: DatabaseState): Promise<{
           created_at: s.createdAt,
         }))
       );
-      if (stdErr) throw new Error(`Peserta: ${stdErr.message}`);
+      if (stdErr) {
+        const msg = stdErr.message.toLowerCase();
+        if (msg.includes('participant_number') || msg.includes('unique')) {
+          for (const s of state.students) {
+            const singleRes = await client.from('cbt_students').upsert({
+              id: s.id,
+              participant_number: s.participantNumber,
+              full_name: s.fullName,
+              class_name: s.className,
+              created_at: s.createdAt,
+            });
+            if (singleRes.error) {
+              const singleMsg = singleRes.error.message.toLowerCase();
+              if (singleMsg.includes('participant_number') || singleMsg.includes('unique')) {
+                const upd = await client
+                  .from('cbt_students')
+                  .update({ full_name: s.fullName, class_name: s.className })
+                  .eq('participant_number', s.participantNumber);
+                if (upd.error) throw new Error(`Peserta: ${upd.error.message}`);
+              } else {
+                throw new Error(`Peserta: ${singleRes.error.message}`);
+              }
+            }
+          }
+        } else {
+          throw new Error(`Peserta: ${stdErr.message}`);
+        }
+      }
     }
 
     if (state.subjects.length > 0) {
@@ -435,10 +489,12 @@ export async function migrateLocalToCloud(state: DatabaseState): Promise<{
           id: sub.id,
           code: sub.code,
           name: sub.name,
-          duration_minutes: sub.durationMinutes,
+          duration_minutes: Number.isFinite(Number(sub.durationMinutes))
+            ? Math.max(1, Math.round(Number(sub.durationMinutes)))
+            : 60,
           is_active: sub.isActive,
           description: sub.description ?? null,
-          updated_at: sub.updatedAt,
+          updated_at: sub.updatedAt || new Date().toISOString(),
         }))
       );
       if (subjErr) throw new Error(`Mata Pelajaran: ${subjErr.message}`);
@@ -878,10 +934,12 @@ export async function processSyncQueue(
               id: sub.id,
               code: sub.code,
               name: sub.name,
-              duration_minutes: sub.durationMinutes,
+              duration_minutes: Number.isFinite(Number(sub.durationMinutes))
+                ? Math.max(1, Math.round(Number(sub.durationMinutes)))
+                : 60,
               is_active: sub.isActive,
               description: sub.description ?? null,
-              updated_at: sub.updatedAt,
+              updated_at: sub.updatedAt || new Date().toISOString(),
             });
             if (error) throw error;
           }
@@ -904,10 +962,12 @@ export async function processSyncQueue(
                     id: parentSub.id,
                     code: parentSub.code,
                     name: parentSub.name,
-                    duration_minutes: parentSub.durationMinutes,
+                    duration_minutes: Number.isFinite(Number(parentSub.durationMinutes))
+                      ? Math.max(1, Math.round(Number(parentSub.durationMinutes)))
+                      : 60,
                     is_active: parentSub.isActive,
                     description: parentSub.description ?? null,
-                    updated_at: parentSub.updatedAt,
+                    updated_at: parentSub.updatedAt || new Date().toISOString(),
                   });
                   if (subErr) throw subErr;
                   await upsertQuestionsBatch(client, [q]);

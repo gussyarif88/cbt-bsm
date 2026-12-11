@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { BookOpen, ShieldAlert, TrendingUp, Users } from 'lucide-react';
+import { AlertTriangle, BookOpen, Database, ShieldAlert, TrendingUp, Users } from 'lucide-react';
 import { useCbt } from '../../context/CbtContext';
 import { getSessionEssayStatus } from '../../lib/scoring';
 import { NeuProgressRing } from '../NeuControls';
@@ -11,7 +11,7 @@ interface AdminOverviewTabProps {
 }
 
 export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({ onNavigateTab }) => {
-  const { state } = useCbt();
+  const { state, syncError } = useCbt();
 
   const stats = useMemo(() => {
     const activeSubjects = state.subjects.filter((s) => s.isActive);
@@ -69,6 +69,32 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({ onNavigateTa
           {state.schoolProfile.schoolName} · Tahun Ajaran {state.schoolProfile.academicYear} · KKM {state.schoolProfile.kkm}
         </p>
       </div>
+
+      {syncError && state.syncQueue.length > 0 && (
+        <div className="neu-card-sm p-4 border border-amber-300/80 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-start gap-3 min-w-0 flex-1">
+            <span className="neu-icon-tile w-9 h-9 rounded-xl inline-flex items-center justify-center shrink-0">
+              <AlertTriangle className="w-4 h-4 text-amber-700" />
+            </span>
+            <div className="min-w-0 space-y-0.5">
+              <div className="text-xs font-bold text-amber-900">
+                {state.syncQueue.length} Antrean Sinkronisasi Tertahan
+              </div>
+              <p className="text-xs text-slate-600 break-words">
+                {syncError}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigateTab('database')}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold cbt-btn-primary rounded-full whitespace-nowrap shrink-0"
+          >
+            <Database className="w-3.5 h-3.5" />
+            <span>Lihat &amp; Perbaiki di Database</span>
+          </button>
+        </div>
+      )}
 
       {/* KPI Metrics Row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">

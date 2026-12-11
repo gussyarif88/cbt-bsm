@@ -10,16 +10,19 @@ import {
   RefreshCw,
   Save,
   Share2,
+  Trash2,
   XCircle,
 } from 'lucide-react';
 import { useCbt } from '../../context/CbtContext';
 import {
   ConnectionTestResult,
   SUPABASE_SCHEMA_SQL,
+  explainSupabaseSyncError,
   migrateLocalToCloud,
   pullCloudToLocal,
   testSupabaseConnection,
 } from '../../lib/supabaseSync';
+import { SyncQueueItem } from '../../types/cbt';
 import { NeuToggle } from '../NeuControls';
 
 export const AdminDatabaseTab: React.FC = () => {
@@ -30,6 +33,7 @@ export const AdminDatabaseTab: React.FC = () => {
     syncError,
     triggerSyncNow,
     clearFailedSyncItems,
+    removeSyncQueueItem,
     updateSupabaseConfig,
     replaceFullState,
   } = useCbt();
@@ -136,6 +140,67 @@ export const AdminDatabaseTab: React.FC = () => {
       setActionMsg({ type: 'err', text: res.message });
     }
     setPulling(false);
+  };
+
+  const handleProcessQueueNow = async () => {
+    setActionMsg(null);
+    const res = await triggerSyncNow();
+    if (res.failed === 0 && res.synced > 0) {
+      setActionMsg({
+        type: 'ok',
+        text: `${res.synced} item antrean berhasil dikirim dan disinkronkan ke Supabase Cloud.`,
+      });
+    } else if (res.failed > 0) {
+      setActionMsg({
+        type: 'err',
+        text: `${res.synced} berhasil, ${res.failed} antrean masih gagal: ${res.firstError ?? 'Periksa detail di bawah.'}`,
+      });
+    } else if (state.syncQueue.length === 0) {
+      setActionMsg({
+        type: 'ok',
+        text: 'Seluruh antrean sudah kosong dan tersinkron.',
+      });
+    }
+  };
+
+  const describeQueueItem = (item: SyncQueueItem): { entityLabel: string; recordLabel: string } => {
+    if (item.entity === 'school_profile') {
+      return {
+        entityLabel: 'Profil Sekolah',
+        recordLabel: state.schoolProfile.schoolName || item.recordId,
+      };
+    }
+    if (item.entity === 'student') {
+      const s = state.students.find((x) => x.id === item.recordId);
+      return {
+        entityLabel: 'Peserta',
+        recordLabel: s ? `${s.participantNumber} — ${s.fullName}` : item.recordId,
+      };
+    }
+    if (item.entity === 'subject') {
+      const sub = state.subjects.find((x) => x.id === item.recordId);
+      return {
+        entityLabel: 'Mata Pelajaran',
+        recordLabel: sub ? `${sub.code} — ${sub.name}` : item.recordId,
+      };
+    }
+    if (item.entity === 'question') {
+      const q = state.questions.find((x) => x.id === item.recordId);
+      const sub = q ? state.subjects.find((x) => x.id === q.subjectId) : undefined;
+      return {
+        entityLabel: 'Bank Soal',
+        recordLabel: q
+          ? `Soal #${q.orderIndex}${sub ? ` (${sub.code})` : ''}`
+          : item.recordId,
+      };
+    }
+    const ses = state.sessions.find((x) => x.id === item.recordId);
+    return {
+      entityLabel: 'Sesi Ujian',
+      recordLabel: ses
+        ? `${ses.participantNumber} · ${ses.subjectName}`
+        : item.recordId,
+    };
   };
 
   const handleCopySql = async () => {
@@ -268,7 +333,7 @@ export const AdminDatabaseTab: React.FC = () => {
             )}
             <button
               type="button"
-              onClick={triggerSyncNow}
+              onClick={handleProcessQueueNow}
               disabled={!isOnline || isSyncing || state.syncQueue.length === 0 || !url.trim() || !anonKey.trim()}
               className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold neu-btn rounded-full disabled:opacity-45"
             >
@@ -279,12 +344,71 @@ export const AdminDatabaseTab: React.FC = () => {
         </div>
 
         {syncError && (
-          <div className="p-3.5 neu-inset rounded-xl text-xs text-rose-700 space-y-1">
-            <div className="font-bold">Sinkronisasi otomatis dihentikan sementara karena kendala:</div>
+          <div className="p-3.5 neu-inset rounded-xl text-xs text-rose-700 space-y-1.5">
+            <div className="font-bold">Sinkronisasi otomatis dijeda karena kendala berikut:</div>
             <div className="font-mono text-[11px] break-all">{syncError}</div>
-            <div className="text-slate-600">
-              Pastikan Skema SQL terbaru sudah dijalankan di Supabase SQL Editor (RLS nonaktif &amp; kolom lengkap), lalu klik <strong>Proses Antrean Sekarang</strong>.
+            <div className="text-slate-700 font-medium">
+              Solusi: {explainSupabaseSyncError(syncError)}
             </div>
+          </div>
+        )}
+
+        {state.syncQueue.length > 0 && (
+          <div className="overflow-x-auto neu-card-sm">
+            <table className="w-full text-left border-collapse text-xs neu-table">
+              <thead>
+                <tr className="text-slate-600 font-bold uppercase tracking-wider text-[11px]">
+                  <th className="py-2.5 px-4">Data</th>
+                  <th className="py-2.5 px-3">Aksi</th>
+                  <th className="py-2.5 px-3">Status / Kendala</th>
+                  <th className="py-2.5 px-3 text-right">Coba</th>
+                  <th className="py-2.5 px-4 text-right">Hapus</th>
+                </tr>
+              </thead>
+              <tbody>
+                {state.syncQueue.map((item) => {
+                  const info = describeQueueItem(item);
+                  return (
+                    <tr key={item.id}>
+                      <td className="py-2.5 px-4">
+                        <div className="font-semibold text-slate-800">{info.entityLabel}</div>
+                        <div className="text-[11px] text-slate-500 truncate max-w-[240px]">
+                          {info.recordLabel}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap text-slate-600">
+                        {item.action === 'delete' ? 'Hapus' : 'Simpan'}
+                      </td>
+                      <td className="py-2.5 px-3 max-w-[340px]">
+                        {item.lastError ? (
+                          <span className="text-rose-700 font-mono text-[11px] break-all">
+                            {item.lastError}
+                          </span>
+                        ) : (
+                          <span className="text-amber-700 font-medium">
+                            Menunggu sinkronisasi
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-600 whitespace-nowrap">
+                        {item.attempts ?? 0}/3
+                      </td>
+                      <td className="py-2.5 px-4 text-right">
+                        <button
+                          type="button"
+                          onClick={() => removeSyncQueueItem(item.id)}
+                          title="Hapus item ini dari antrean"
+                          aria-label={`Hapus antrean ${info.recordLabel}`}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-700 hover:bg-rose-50/70 transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
       </div>
