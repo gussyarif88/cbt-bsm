@@ -109,11 +109,9 @@ export function exportExamRecapExcel(
       'Skor Perolehan': essayStatus.score,
       'Skor Maksimal': essayStatus.maxScore,
       'Nilai Akhir (0-100)':
-        s.status === 'in_progress'
-          ? '-'
-          : pendingEssay
-            ? 'Menunggu Koreksi'
-            : Number(essayStatus.percentage.toFixed(1)),
+        pendingEssay
+          ? 'Menunggu Koreksi'
+          : Number(essayStatus.percentage.toFixed(1)),
       Keterangan:
         s.status === 'in_progress'
           ? 'Sedang Ujian'
@@ -259,7 +257,7 @@ export function exportOfficialPdfReport(
         s.className,
         s.subjectName,
         s.status === 'in_progress'
-          ? '-'
+          ? `${essayStatus.percentage.toFixed(1)}*`
           : pendingEssay
             ? `PG ${essayStatus.pgScore}/${essayStatus.pgMaxScore}`
             : `${essayStatus.percentage.toFixed(1)}`,

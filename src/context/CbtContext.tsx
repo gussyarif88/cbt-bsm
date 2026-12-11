@@ -7,6 +7,7 @@ import {
   subscribeCrossTabUpdates,
 } from '../lib/localDb';
 import {
+  mergePulledStateWithPendingLocal,
   processSyncQueue,
   pullCloudToLocal,
   subscribeToCloudChanges,
@@ -30,7 +31,9 @@ interface CbtContextValue {
   isOnline: boolean;
   isSyncing: boolean;
   lastSyncMessage: string | null;
+  syncError: string | null;
   triggerSyncNow: () => Promise<void>;
+  clearFailedSyncItems: () => void;
   replaceFullState: (nextState: DatabaseState) => void;
   updateSchoolProfile: (patch: Partial<SchoolProfile>) => void;
   updateSupabaseConfig: (patch: Partial<SupabaseConfig>) => void;
@@ -127,10 +130,14 @@ export const CbtProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const autoPushTimerRef = useRef<number | null>(null);
   const isPullingRef = useRef(false);
 
+  const syncError =
+    state.syncQueue.find((item) => Boolean(item.lastError))?.lastError ?? null;
+
   const pullFromCloudSafe = useCallback(async () => {
     const current = stateRef.current;
     if (
       isPullingRef.current ||
+      isSyncingRef.current ||
       !navigator.onLine ||
       !current.supabaseConfig.url.trim() ||
       !current.supabaseConfig.anonKey.trim()
@@ -139,77 +146,116 @@ export const CbtProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     isPullingRef.current = true;
     try {
-      const res = await pullCloudToLocal(current, true);
+      const res = await pullCloudToLocal(current, false);
       if (res.ok && res.nextState) {
-        saveLocalState(res.nextState, false);
-        stateRef.current = res.nextState;
-        setState(res.nextState);
+        const cloudSnapshot = res.nextState;
+        setState((prev) => {
+          const merged = mergePulledStateWithPendingLocal(cloudSnapshot, prev);
+          saveLocalState(merged, false);
+          stateRef.current = merged;
+          return merged;
+        });
       }
     } finally {
       isPullingRef.current = false;
     }
   }, []);
 
+  const runSyncQueue = useCallback(
+    async (includeExhausted: boolean) => {
+      const current = stateRef.current;
+      const hasWork = includeExhausted
+        ? current.syncQueue.length > 0
+        : current.syncQueue.some((item) => (item.attempts ?? 0) < 3);
+
+      if (
+        isSyncingRef.current ||
+        !navigator.onLine ||
+        !current.supabaseConfig.url.trim() ||
+        !current.supabaseConfig.anonKey.trim() ||
+        !hasWork
+      ) {
+        return;
+      }
+
+      const sentAtById = new Map(current.syncQueue.map((q) => [q.id, q.createdAt]));
+      isSyncingRef.current = true;
+      setIsSyncing(true);
+      try {
+        const { syncedIds, errors } = await processSyncQueue(current, includeExhausted);
+        if (syncedIds.length > 0 || Object.keys(errors).length > 0) {
+          commitState((prev) => ({
+            ...prev,
+            syncQueue: prev.syncQueue
+              .filter((item) => {
+                if (!syncedIds.includes(item.id)) return true;
+                // Keep item if it was modified again while sync was in-flight
+                return sentAtById.get(item.id) !== item.createdAt;
+              })
+              .map((item) => {
+                if (!errors[item.id]) return item;
+                const nextAttempts = includeExhausted && (item.attempts ?? 0) >= 3
+                  ? 3
+                  : (item.attempts ?? 0) + 1;
+                return { ...item, attempts: nextAttempts, lastError: errors[item.id] };
+              }),
+            supabaseConfig: {
+              ...prev.supabaseConfig,
+              lastSyncedAt:
+                syncedIds.length > 0
+                  ? new Date().toISOString()
+                  : prev.supabaseConfig.lastSyncedAt,
+            },
+          }));
+        }
+        if (syncedIds.length > 0) {
+          setLastSyncMessage(`${syncedIds.length} pembaruan tersinkron ke Supabase Cloud.`);
+        }
+      } finally {
+        isSyncingRef.current = false;
+        setIsSyncing(false);
+      }
+    },
+    [commitState]
+  );
+
   const triggerSyncNow = useCallback(async () => {
-    const current = stateRef.current;
-    if (
-      !navigator.onLine ||
-      !current.supabaseConfig.url.trim() ||
-      !current.supabaseConfig.anonKey.trim() ||
-      current.syncQueue.length === 0
-    ) {
-      return;
-    }
-    const sentAtById = new Map(current.syncQueue.map((q) => [q.id, q.createdAt]));
-    setIsSyncing(true);
-    try {
-      const { syncedIds, errors } = await processSyncQueue(current);
-      if (syncedIds.length > 0 || Object.keys(errors).length > 0) {
-        commitState((prev) => ({
-          ...prev,
-          syncQueue: prev.syncQueue
-            .filter((item) => {
-              if (!syncedIds.includes(item.id)) return true;
-              // Keep item if it was modified again while sync was in-flight
-              return sentAtById.get(item.id) !== item.createdAt;
-            })
-            .map((item) =>
-              errors[item.id]
-                ? { ...item, attempts: item.attempts + 1, lastError: errors[item.id] }
-                : item
-            ),
-          supabaseConfig: {
-            ...prev.supabaseConfig,
-            lastSyncedAt: syncedIds.length > 0 ? new Date().toISOString() : prev.supabaseConfig.lastSyncedAt,
-          },
-        }));
-      }
-      if (syncedIds.length > 0) {
-        setLastSyncMessage(`${syncedIds.length} pembaruan tersinkron ke Supabase Cloud.`);
-      }
-    } finally {
-      setIsSyncing(false);
-    }
+    await runSyncQueue(true);
+  }, [runSyncQueue]);
+
+  const clearFailedSyncItems = useCallback(() => {
+    commitState((prev) => ({
+      ...prev,
+      syncQueue: prev.syncQueue.filter((item) => !item.lastError && (item.attempts ?? 0) < 3),
+    }));
   }, [commitState]);
 
-  // Fast debounced push whenever local changes occur and Supabase autoSync is active
+  // Fast debounced push with exponential backoff; stops retrying automatically after 3 failed attempts
   useEffect(() => {
+    const retryableItems = state.syncQueue.filter((item) => (item.attempts ?? 0) < 3);
     if (
       !isOnline ||
       !state.supabaseConfig.autoSync ||
       !state.supabaseConfig.url.trim() ||
       !state.supabaseConfig.anonKey.trim() ||
-      state.syncQueue.length === 0 ||
+      retryableItems.length === 0 ||
       isSyncing
     ) {
       return;
     }
+
+    const maxAttempts = retryableItems.reduce(
+      (max, item) => Math.max(max, item.attempts ?? 0),
+      0
+    );
+    const delayMs = maxAttempts === 0 ? 1000 : maxAttempts === 1 ? 5000 : 15000;
+
     if (autoPushTimerRef.current) {
       window.clearTimeout(autoPushTimerRef.current);
     }
     autoPushTimerRef.current = window.setTimeout(() => {
-      void triggerSyncNow();
-    }, 1000);
+      void runSyncQueue(false);
+    }, delayMs);
     return () => {
       if (autoPushTimerRef.current) {
         window.clearTimeout(autoPushTimerRef.current);
@@ -218,11 +264,11 @@ export const CbtProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [
     isOnline,
     isSyncing,
-    state.syncQueue.length,
+    state.syncQueue,
     state.supabaseConfig.autoSync,
     state.supabaseConfig.url,
     state.supabaseConfig.anonKey,
-    triggerSyncNow,
+    runSyncQueue,
   ]);
 
   // Initial pull from Cloud on startup + Realtime subscription to Proctor/Cloud changes
@@ -237,8 +283,8 @@ export const CbtProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     // Initial sync when student/proctor opens the app
     void (async () => {
-      if (stateRef.current.syncQueue.length > 0) {
-        await triggerSyncNow();
+      if (stateRef.current.syncQueue.some((item) => (item.attempts ?? 0) < 3)) {
+        await runSyncQueue(false);
       }
       await pullFromCloudSafe();
     })();
@@ -263,7 +309,7 @@ export const CbtProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     state.supabaseConfig.url,
     state.supabaseConfig.anonKey,
     pullFromCloudSafe,
-    triggerSyncNow,
+    runSyncQueue,
   ]);
 
   // Monitor real browser network state and auto-flush local queue when back online
@@ -752,9 +798,14 @@ export const CbtProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           syncQueue: enqueueSyncItem(prev.syncQueue, 'session', 'upsert', sessionId),
         };
       });
+      if (resultSession && (resultSession as ExamSession).status === 'locked') {
+        window.setTimeout(() => {
+          void triggerSyncNow();
+        }, 60);
+      }
       return resultSession;
     },
-    [commitState]
+    [commitState, triggerSyncNow]
   );
 
   const submitExamSession = useCallback(
@@ -784,9 +835,12 @@ export const CbtProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           syncQueue: enqueueSyncItem(prev.syncQueue, 'session', 'upsert', sessionId),
         };
       });
+      window.setTimeout(() => {
+        void triggerSyncNow();
+      }, 60);
       return resultSession;
     },
-    [commitState]
+    [commitState, triggerSyncNow]
   );
 
   const resetStudentSession = useCallback(
@@ -807,7 +861,9 @@ export const CbtProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         isOnline,
         isSyncing,
         lastSyncMessage,
+        syncError,
         triggerSyncNow,
+        clearFailedSyncItems,
         replaceFullState,
         updateSchoolProfile,
         updateSupabaseConfig,

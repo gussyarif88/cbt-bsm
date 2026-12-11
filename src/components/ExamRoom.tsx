@@ -56,6 +56,7 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({
     state,
     isOnline,
     isSyncing,
+    syncError,
     triggerSyncNow,
     saveAnswerLocalFirst,
     saveEssayAnswerLocalFirst,
@@ -494,6 +495,7 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({
               isOnline={isOnline}
               pendingCount={state.syncQueue.length}
               isSyncing={isSyncing}
+              syncError={syncError}
               hasSupabase={Boolean(state.supabaseConfig.url && state.supabaseConfig.anonKey)}
               onSyncNow={triggerSyncNow}
               compact
@@ -564,6 +566,7 @@ export const ExamRoom: React.FC<ExamRoomProps> = ({
                 isOnline={isOnline}
                 pendingCount={state.syncQueue.length}
                 isSyncing={isSyncing}
+                syncError={syncError}
                 hasSupabase={Boolean(state.supabaseConfig.url && state.supabaseConfig.anonKey)}
                 onSyncNow={triggerSyncNow}
                 compact

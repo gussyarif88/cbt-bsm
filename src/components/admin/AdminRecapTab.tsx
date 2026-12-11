@@ -16,6 +16,7 @@ import {
 import {
   clampEssayScore,
   computeSessionTotals,
+  countAnsweredQuestions,
   getSessionEssayStatus,
   isEssayQuestion,
 } from '../../lib/scoring';
@@ -23,7 +24,7 @@ import { ExamSession } from '../../types/cbt';
 import { MathContent } from '../MathContent';
 
 export const AdminRecapTab: React.FC = () => {
-  const { state, resetStudentSession, gradeEssayAnswers } = useCbt();
+  const { state, resetStudentSession, submitExamSession, gradeEssayAnswers } = useCbt();
   const [subjectFilter, setSubjectFilter] = useState<string>('ALL');
   const [classFilter, setClassFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<
@@ -95,10 +96,49 @@ export const AdminRecapTab: React.FC = () => {
     });
   }, [state.sessions, subjectFilter, classFilter, statusFilter, search, questionsBySubject]);
 
+  const subjectDurationMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const sub of state.subjects) {
+      map.set(sub.id, sub.durationMinutes);
+    }
+    return map;
+  }, [state.subjects]);
+
+  const expiredInProgressSessions = useMemo(() => {
+    const nowMs = Date.now();
+    return state.sessions.filter((ses) => {
+      if (ses.status !== 'in_progress') return false;
+      const durationMin = subjectDurationMap.get(ses.subjectId);
+      if (!durationMin) return false;
+      const endMs = new Date(ses.startedAt).getTime() + durationMin * 60 * 1000;
+      return Number.isFinite(endMs) && nowMs > endMs;
+    });
+  }, [state.sessions, subjectDurationMap]);
+
   const handleReset = (sessionId: string, studentName: string) => {
     resetStudentSession(sessionId);
     setFeedback(
       `Status ujian ${studentName} telah dibuka kuncinya & direset. Peserta dapat mengikuti ujian ulang/susulan.`
+    );
+  };
+
+  const handleForceComplete = (ses: ExamSession) => {
+    const updated = submitExamSession(ses.id, 'manual');
+    const scoreStr = updated ? updated.percentage.toFixed(1) : ses.percentage.toFixed(1);
+    setFeedback(
+      `Sesi ujian ${ses.studentName} diselesaikan oleh Proktor tanpa menghapus jawaban (Nilai tercatat: ${scoreStr}).`
+    );
+  };
+
+  const handleCompleteExpiredAll = () => {
+    if (expiredInProgressSessions.length === 0) return;
+    let count = 0;
+    for (const ses of expiredInProgressSessions) {
+      submitExamSession(ses.id, 'timeout');
+      count += 1;
+    }
+    setFeedback(
+      `${count} sesi ujian yang waktunya sudah habis berhasil diselesaikan otomatis oleh Proktor.`
     );
   };
 
@@ -192,6 +232,18 @@ export const AdminRecapTab: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          {expiredInProgressSessions.length > 0 && (
+            <button
+              type="button"
+              onClick={handleCompleteExpiredAll}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold neu-btn text-emerald-800 rounded-full whitespace-nowrap"
+              title="Finalisasi sesi yang masih berstatus Sedang Ujian padahal durasi waktunya sudah habis"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
+              <span>Selesaikan Sesi Habis Waktu ({expiredInProgressSessions.length})</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => {
@@ -352,9 +404,15 @@ export const AdminRecapTab: React.FC = () => {
                 {filteredSessions.map((ses) => {
                   const subjectQuestions = questionsBySubject.get(ses.subjectId) ?? [];
                   const essayStatus = getSessionEssayStatus(ses, subjectQuestions);
+                  const answeredTotal = countAnsweredQuestions(ses, subjectQuestions);
                   const pendingEssay =
                     ses.status !== 'in_progress' && essayStatus.needsManualGrading;
                   const passed = essayStatus.percentage >= state.schoolProfile.kkm;
+                  const durationMin = subjectDurationMap.get(ses.subjectId);
+                  const isTimeExpired =
+                    ses.status === 'in_progress' &&
+                    typeof durationMin === 'number' &&
+                    Date.now() > new Date(ses.startedAt).getTime() + durationMin * 60 * 1000;
 
                   return (
                     <tr key={ses.id}>
@@ -368,7 +426,24 @@ export const AdminRecapTab: React.FC = () => {
                       <td className="py-3.5 px-4 text-slate-700">{ses.subjectName}</td>
                       <td className="py-3.5 px-4 text-right font-mono tabular-nums">
                         {ses.status === 'in_progress' ? (
-                          <span className="text-slate-400 font-normal">—</span>
+                          <div className="inline-flex flex-col items-end">
+                            <span
+                              className={`font-bold ${
+                                essayStatus.needsManualGrading
+                                  ? 'text-amber-700'
+                                  : passed
+                                    ? 'text-emerald-700'
+                                    : 'text-slate-700'
+                              }`}
+                            >
+                              {essayStatus.needsManualGrading
+                                ? `PG ${essayStatus.pgScore}/${essayStatus.pgMaxScore}`
+                                : essayStatus.percentage.toFixed(1)}
+                            </span>
+                            <span className="text-[11px] text-slate-500">
+                              Sementara · {answeredTotal}/{subjectQuestions.length} soal
+                            </span>
+                          </div>
                         ) : pendingEssay ? (
                           <div className="inline-flex flex-col items-end">
                             <span className="font-semibold text-amber-700">
@@ -410,7 +485,9 @@ export const AdminRecapTab: React.FC = () => {
                         <span
                           className={`font-semibold ${
                             ses.status === 'in_progress'
-                              ? 'text-blue-700'
+                              ? isTimeExpired
+                                ? 'text-amber-700'
+                                : 'text-blue-700'
                               : pendingEssay
                                 ? 'text-amber-700'
                                 : ses.status === 'locked'
@@ -421,7 +498,9 @@ export const AdminRecapTab: React.FC = () => {
                           }`}
                         >
                           {ses.status === 'in_progress'
-                            ? 'Sedang Ujian'
+                            ? isTimeExpired
+                              ? 'Waktu Habis (Belum Dikumpul)'
+                              : 'Sedang Ujian'
                             : pendingEssay
                               ? `Menunggu Koreksi (${essayStatus.gradedEssay}/${essayStatus.totalEssay})`
                               : ses.status === 'locked'
@@ -433,12 +512,24 @@ export const AdminRecapTab: React.FC = () => {
                       </td>
                       <td className="py-3.5 px-6 text-right">
                         <div className="inline-flex items-center justify-end gap-2">
-                          {essayStatus.hasEssay && ses.status !== 'in_progress' && (
+                          {ses.status === 'in_progress' && (
+                            <button
+                              type="button"
+                              onClick={() => handleForceComplete(ses)}
+                              className="inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold cbt-btn-primary rounded-full whitespace-nowrap"
+                              title="Tandai sesi sebagai Selesai & simpan nilai saat ini tanpa menghapus jawaban siswa"
+                            >
+                              <CheckCircle2 className="w-3 h-3" />
+                              <span>Selesaikan</span>
+                            </button>
+                          )}
+
+                          {essayStatus.hasEssay && (
                             <button
                               type="button"
                               onClick={() => openGradingModal(ses)}
                               className={`inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold rounded-full whitespace-nowrap ${
-                                essayStatus.needsManualGrading
+                                essayStatus.needsManualGrading && ses.status !== 'in_progress'
                                   ? 'cbt-btn-primary'
                                   : 'neu-btn cbt-text-primary'
                               }`}

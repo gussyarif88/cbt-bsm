@@ -52,7 +52,7 @@ class AppErrorBoundary extends React.Component<
 }
 
 const CbtShell: React.FC = () => {
-  const { state, isOnline, isSyncing, triggerSyncNow } = useCbt();
+  const { state, isOnline, isSyncing, syncError, triggerSyncNow } = useCbt();
   const [route, setRoute] = useState<AppRoute>('student');
   const [activeExam, setActiveExam] = useState<{
     student: Student;
@@ -123,6 +123,7 @@ const CbtShell: React.FC = () => {
               isOnline={isOnline}
               pendingCount={state.syncQueue.length}
               isSyncing={isSyncing}
+              syncError={syncError}
               hasSupabase={Boolean(
                 state.supabaseConfig.url && state.supabaseConfig.anonKey
               )}
@@ -138,6 +139,7 @@ const CbtShell: React.FC = () => {
           isOnline={isOnline}
           pendingCount={state.syncQueue.length}
           isSyncing={isSyncing}
+          syncError={syncError}
           hasSupabase={Boolean(
             state.supabaseConfig.url && state.supabaseConfig.anonKey
           )}

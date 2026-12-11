@@ -7,6 +7,7 @@ interface NetworkStatusBannerProps {
   isSyncing: boolean;
   hasSupabase: boolean;
   onSyncNow: () => void;
+  syncError?: string | null;
   compact?: boolean;
 }
 
@@ -16,6 +17,7 @@ export const NetworkStatusBanner: React.FC<NetworkStatusBannerProps> = ({
   isSyncing,
   hasSupabase,
   onSyncNow,
+  syncError = null,
   compact = false,
 }) => {
   return (
@@ -45,12 +47,21 @@ export const NetworkStatusBanner: React.FC<NetworkStatusBannerProps> = ({
           <span className="text-slate-400" aria-hidden="true">
             ·
           </span>
-          <span className="text-slate-600 tabular-nums whitespace-nowrap shrink-0">
-            {pendingCount > 0
-              ? `${pendingCount} data lokal menunggu sinkronisasi`
-              : hasSupabase
-                ? 'Tersinkron ke Cloud'
-                : 'Mode Local-First Aktif'}
+          <span
+            className={`tabular-nums whitespace-nowrap shrink-0 ${
+              syncError && pendingCount > 0 && !isSyncing ? 'text-amber-700 font-medium' : 'text-slate-600'
+            }`}
+            title={syncError ?? undefined}
+          >
+            {isSyncing
+              ? 'Menyinkronkan ke Cloud...'
+              : pendingCount > 0
+                ? syncError
+                  ? `${pendingCount} antrean tertahan (cek Database)`
+                  : `${pendingCount} data lokal menunggu sinkronisasi`
+                : hasSupabase
+                  ? 'Tersinkron ke Cloud'
+                  : 'Mode Local-First Aktif'}
           </span>
         </>
       )}
@@ -60,10 +71,11 @@ export const NetworkStatusBanner: React.FC<NetworkStatusBannerProps> = ({
           type="button"
           onClick={onSyncNow}
           disabled={isSyncing}
+          title={syncError ?? 'Kirim antrean lokal ke Supabase Cloud'}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold neu-btn rounded-xl disabled:opacity-60 whitespace-nowrap shrink-0"
         >
           <RefreshCw className={`w-3 h-3 cbt-text-primary ${isSyncing ? 'animate-spin' : ''}`} />
-          <span>{isSyncing ? 'Menyinkronkan...' : 'Sinkronkan'}</span>
+          <span>{isSyncing ? 'Menyinkronkan...' : syncError ? 'Coba Lagi' : 'Sinkronkan'}</span>
         </button>
       )}
     </div>

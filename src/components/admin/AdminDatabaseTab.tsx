@@ -27,7 +27,9 @@ export const AdminDatabaseTab: React.FC = () => {
     state,
     isOnline,
     isSyncing,
+    syncError,
     triggerSyncNow,
+    clearFailedSyncItems,
     updateSupabaseConfig,
     replaceFullState,
   } = useCbt();
@@ -226,41 +228,65 @@ export const AdminDatabaseTab: React.FC = () => {
       </div>
 
       {/* Local-First Queue Summary */}
-      <div className="neu-card p-5 flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2.5 text-xs font-bold uppercase tracking-wider text-slate-700">
-            <span className="w-8 h-8 rounded-xl neu-icon-tile inline-flex items-center justify-center shrink-0">
-              <Database className="w-4 h-4 cbt-text-primary" />
-            </span>
-            <span>Status Antrean Penyimpanan Lokal (Local-First Queue)</span>
+      <div className="neu-card p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2.5 text-xs font-bold uppercase tracking-wider text-slate-700">
+              <span className="w-8 h-8 rounded-xl neu-icon-tile inline-flex items-center justify-center shrink-0">
+                <Database className="w-4 h-4 cbt-text-primary" />
+              </span>
+              <span>Status Antrean Penyimpanan Lokal (Local-First Queue)</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+              <span>Status Jaringan: {isOnline ? 'Koneksi Terhubung' : 'Koneksi Terputus'}</span>
+              <span aria-hidden="true">·</span>
+              <span className="tabular-nums font-semibold text-slate-700">
+                {state.syncQueue.length} item menunggu sinkronisasi Cloud
+              </span>
+              {state.supabaseConfig.lastSyncedAt && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    Sinkron terakhir:{' '}
+                    {new Date(state.supabaseConfig.lastSyncedAt).toLocaleTimeString('id-ID')}
+                  </span>
+                </>
+              )}
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-            <span>Status Jaringan: {isOnline ? 'Koneksi Terhubung' : 'Koneksi Terputus'}</span>
-            <span aria-hidden="true">·</span>
-            <span className="tabular-nums font-semibold text-slate-700">
-              {state.syncQueue.length} item menunggu sinkronisasi Cloud
-            </span>
-            {state.supabaseConfig.lastSyncedAt && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span>
-                  Sinkron terakhir:{' '}
-                  {new Date(state.supabaseConfig.lastSyncedAt).toLocaleTimeString('id-ID')}
-                </span>
-              </>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {syncError && (
+              <button
+                type="button"
+                onClick={clearFailedSyncItems}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold neu-btn text-rose-700 rounded-full"
+              >
+                <XCircle className="w-3.5 h-3.5" />
+                <span>Bersihkan Antrean Gagal</span>
+              </button>
             )}
+            <button
+              type="button"
+              onClick={triggerSyncNow}
+              disabled={!isOnline || isSyncing || state.syncQueue.length === 0 || !url.trim() || !anonKey.trim()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold neu-btn rounded-full disabled:opacity-45"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 cbt-text-primary ${isSyncing ? 'animate-spin' : ''}`} />
+              <span>{isSyncing ? 'Menyinkronkan...' : 'Proses Antrean Sekarang'}</span>
+            </button>
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={triggerSyncNow}
-          disabled={!isOnline || isSyncing || state.syncQueue.length === 0 || !url.trim() || !anonKey.trim()}
-          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold neu-btn rounded-full disabled:opacity-45"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 cbt-text-primary ${isSyncing ? 'animate-spin' : ''}`} />
-          <span>{isSyncing ? 'Menyinkronkan...' : 'Proses Antrean Sekarang'}</span>
-        </button>
+        {syncError && (
+          <div className="p-3.5 neu-inset rounded-xl text-xs text-rose-700 space-y-1">
+            <div className="font-bold">Sinkronisasi otomatis dihentikan sementara karena kendala:</div>
+            <div className="font-mono text-[11px] break-all">{syncError}</div>
+            <div className="text-slate-600">
+              Pastikan Skema SQL terbaru sudah dijalankan di Supabase SQL Editor (RLS nonaktif &amp; kolom lengkap), lalu klik <strong>Proses Antrean Sekarang</strong>.
+            </div>
+          </div>
+        )}
       </div>
 
       {actionMsg && (

@@ -286,10 +286,10 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({ onNavigateTa
                         </span>
                       </td>
                       <td className="py-3 px-4 text-right font-mono tabular-nums font-semibold text-slate-800">
-                        {ses.status === 'in_progress'
-                          ? '—'
-                          : pendingEssay
-                            ? `PG ${essayStatus.pgScore}/${essayStatus.pgMaxScore}`
+                        {pendingEssay
+                          ? `PG ${essayStatus.pgScore}/${essayStatus.pgMaxScore}`
+                          : ses.status === 'in_progress'
+                            ? `${essayStatus.percentage.toFixed(1)}*`
                             : essayStatus.percentage.toFixed(1)}
                       </td>
                       <td className="py-3 px-6">

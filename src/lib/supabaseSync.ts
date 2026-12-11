@@ -14,6 +14,19 @@ import {
 } from '../types/cbt';
 import { isEssayQuestion } from './scoring';
 
+function extractErrorMessage(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  if (err && typeof err === 'object') {
+    const rec = err as Record<string, unknown>;
+    const msg = typeof rec.message === 'string' ? rec.message : '';
+    const details = typeof rec.details === 'string' ? rec.details : '';
+    const hint = typeof rec.hint === 'string' ? rec.hint : '';
+    const combined = [msg, details, hint].filter(Boolean).join(' — ');
+    if (combined) return combined;
+  }
+  return 'Gagal menyinkronkan data ke Supabase';
+}
+
 export const EXPECTED_TABLES = [
   'cbt_school_profile',
   'cbt_students',
@@ -240,10 +253,12 @@ async function upsertSchoolProfileRow(client: SupabaseClient, p: SchoolProfile) 
     updated_at: p.updatedAt,
   };
   const { error } = await client.from('cbt_school_profile').upsert(payload);
+  const errMsg = error?.message.toLowerCase() ?? '';
   if (
     error &&
-    (error.message.toLowerCase().includes('theme_palette') ||
-      error.message.toLowerCase().includes('background_'))
+    (errMsg.includes('theme_palette') ||
+      errMsg.includes('background_') ||
+      errMsg.includes('schema cache'))
   ) {
     // Fallback for older table schemas without extra styling columns
     const {
@@ -711,19 +726,113 @@ export async function pullCloudToLocal(
   }
 }
 
-export async function processSyncQueue(state: DatabaseState): Promise<{
+export function mergePulledStateWithPendingLocal(
+  cloudState: DatabaseState,
+  latestLocal: DatabaseState
+): DatabaseState {
+  const pendingQueue = latestLocal.syncQueue;
+  if (pendingQueue.length === 0) {
+    return {
+      ...cloudState,
+      syncQueue: [],
+      supabaseConfig: {
+        ...latestLocal.supabaseConfig,
+        lastSyncedAt: cloudState.supabaseConfig.lastSyncedAt,
+      },
+    };
+  }
+
+  const pendingMap = new Set(pendingQueue.map((item) => `${item.entity}:${item.recordId}`));
+  const hasPendingProfile = pendingMap.has(`school_profile:${latestLocal.schoolProfile.id}`);
+
+  const mergePending = <T extends { id: string }>(
+    entity: DatabaseState['syncQueue'][number]['entity'],
+    cloudList: T[],
+    localList: T[]
+  ): T[] => {
+    const upserts = new Set(
+      pendingQueue
+        .filter((item) => item.entity === entity && item.action === 'upsert')
+        .map((item) => item.recordId)
+    );
+    const deletes = new Set(
+      pendingQueue
+        .filter((item) => item.entity === entity && item.action === 'delete')
+        .map((item) => item.recordId)
+    );
+    if (upserts.size === 0 && deletes.size === 0) return cloudList;
+    const localUpserted = localList.filter((rec) => upserts.has(rec.id));
+    const keptCloud = cloudList.filter(
+      (rec) => !upserts.has(rec.id) && !deletes.has(rec.id)
+    );
+    return [...localUpserted, ...keptCloud];
+  };
+
+  return {
+    ...cloudState,
+    schoolProfile: hasPendingProfile ? latestLocal.schoolProfile : cloudState.schoolProfile,
+    students: mergePending('student', cloudState.students, latestLocal.students),
+    subjects: mergePending('subject', cloudState.subjects, latestLocal.subjects),
+    questions: mergePending('question', cloudState.questions, latestLocal.questions),
+    sessions: mergePending('session', cloudState.sessions, latestLocal.sessions),
+    syncQueue: pendingQueue,
+    supabaseConfig: {
+      ...latestLocal.supabaseConfig,
+      lastSyncedAt: cloudState.supabaseConfig.lastSyncedAt,
+    },
+  };
+}
+
+function getSyncPriority(item: DatabaseState['syncQueue'][number]): number {
+  if (item.action === 'upsert') {
+    switch (item.entity) {
+      case 'school_profile':
+        return 1;
+      case 'subject':
+        return 2;
+      case 'student':
+        return 3;
+      case 'question':
+        return 4;
+      case 'session':
+        return 5;
+    }
+  }
+  switch (item.entity) {
+    case 'session':
+      return 6;
+    case 'question':
+      return 7;
+    case 'subject':
+      return 8;
+    case 'student':
+      return 9;
+    default:
+      return 10;
+  }
+}
+
+export async function processSyncQueue(
+  state: DatabaseState,
+  includeExhausted = true
+): Promise<{
   syncedIds: string[];
   errors: Record<string, string>;
 }> {
   const client = getSupabaseClient(state.supabaseConfig);
-  if (!client || state.syncQueue.length === 0) {
+  const candidates = includeExhausted
+    ? state.syncQueue
+    : state.syncQueue.filter((item) => (item.attempts ?? 0) < 3);
+
+  if (!client || candidates.length === 0) {
     return { syncedIds: [], errors: {} };
   }
 
+  const orderedQueue = [...candidates].sort((a, b) => getSyncPriority(a) - getSyncPriority(b));
   const syncedIds: string[] = [];
   const errors: Record<string, string> = {};
 
-  for (const item of state.syncQueue) {
+  for (const item of orderedQueue) {
     try {
       if (item.entity === 'school_profile') {
         await upsertSchoolProfileRow(client, state.schoolProfile);
@@ -741,7 +850,21 @@ export async function processSyncQueue(state: DatabaseState): Promise<{
               class_name: s.className,
               created_at: s.createdAt,
             });
-            if (error) throw error;
+            if (error) {
+              const msg = error.message.toLowerCase();
+              if (msg.includes('participant_number') || msg.includes('unique')) {
+                const retry = await client
+                  .from('cbt_students')
+                  .update({
+                    full_name: s.fullName,
+                    class_name: s.className,
+                  })
+                  .eq('participant_number', s.participantNumber);
+                if (retry.error) throw retry.error;
+              } else {
+                throw error;
+              }
+            }
           }
         }
       } else if (item.entity === 'subject') {
@@ -770,7 +893,31 @@ export async function processSyncQueue(state: DatabaseState): Promise<{
         } else {
           const q = state.questions.find((x) => x.id === item.recordId);
           if (q) {
-            await upsertQuestionsBatch(client, [q]);
+            try {
+              await upsertQuestionsBatch(client, [q]);
+            } catch (qErr) {
+              const qMsg = extractErrorMessage(qErr).toLowerCase();
+              if (qMsg.includes('foreign key') || qMsg.includes('subject_id')) {
+                const parentSub = state.subjects.find((sub) => sub.id === q.subjectId);
+                if (parentSub) {
+                  const { error: subErr } = await client.from('cbt_subjects').upsert({
+                    id: parentSub.id,
+                    code: parentSub.code,
+                    name: parentSub.name,
+                    duration_minutes: parentSub.durationMinutes,
+                    is_active: parentSub.isActive,
+                    description: parentSub.description ?? null,
+                    updated_at: parentSub.updatedAt,
+                  });
+                  if (subErr) throw subErr;
+                  await upsertQuestionsBatch(client, [q]);
+                } else {
+                  throw qErr;
+                }
+              } else {
+                throw qErr;
+              }
+            }
           }
         }
       } else if (item.entity === 'session') {
@@ -786,7 +933,7 @@ export async function processSyncQueue(state: DatabaseState): Promise<{
       }
       syncedIds.push(item.id);
     } catch (err) {
-      errors[item.id] = err instanceof Error ? err.message : 'Sync error';
+      errors[item.id] = extractErrorMessage(err);
     }
   }
 
