@@ -33,6 +33,7 @@ interface CbtContextValue {
   lastSyncMessage: string | null;
   syncError: string | null;
   triggerSyncNow: () => Promise<{ synced: number; failed: number; firstError: string | null }>;
+  refreshFromCloud: () => Promise<{ ok: boolean; message: string }>;
   clearFailedSyncItems: () => void;
   removeSyncQueueItem: (itemId: string) => void;
   replaceFullState: (nextState: DatabaseState) => void;
@@ -89,23 +90,29 @@ export const CbtProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
   const [isSyncing, setIsSyncing] = useState(false);
   const [lastSyncMessage, setLastSyncMessage] = useState<string | null>(null);
+  const [pullError, setPullError] = useState<string | null>(null);
 
   const stateRef = useRef(state);
   stateRef.current = state;
   const isSyncingRef = useRef(isSyncing);
   isSyncingRef.current = isSyncing;
+  const hasCloudPulledRef = useRef(false);
+  const lastPullAtRef = useRef(0);
 
   // Hydrate from IndexedDB on mount and subscribe to multi-tab BroadcastChannel updates
   useEffect(() => {
     let active = true;
     void hydrateFromIDB().then((idbState) => {
-      if (active && idbState) {
+      if (active && idbState && !hasCloudPulledRef.current) {
+        stateRef.current = idbState;
         setState(idbState);
       }
     });
 
     const unsub = subscribeCrossTabUpdates(() => {
-      setState(loadLocalStateSync());
+      const latest = loadLocalStateSync();
+      stateRef.current = latest;
+      setState(latest);
     });
 
     return () => {
@@ -131,24 +138,28 @@ export const CbtProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const autoPushTimerRef = useRef<number | null>(null);
   const isPullingRef = useRef(false);
 
-  const syncError =
+  const queueError =
     state.syncQueue.find((item) => Boolean(item.lastError))?.lastError ?? null;
+  const syncError = queueError ?? pullError;
 
-  const pullFromCloudSafe = useCallback(async () => {
+  const pullFromCloudSafe = useCallback(async (): Promise<{ ok: boolean; message: string }> => {
     const current = stateRef.current;
-    if (
-      isPullingRef.current ||
-      isSyncingRef.current ||
-      !navigator.onLine ||
-      !current.supabaseConfig.url.trim() ||
-      !current.supabaseConfig.anonKey.trim()
-    ) {
-      return;
+    if (isPullingRef.current || isSyncingRef.current) {
+      return { ok: false, message: 'Sinkronisasi sedang berjalan.' };
+    }
+    if (!navigator.onLine) {
+      return { ok: false, message: 'Perangkat sedang offline.' };
+    }
+    if (!current.supabaseConfig.url.trim() || !current.supabaseConfig.anonKey.trim()) {
+      return { ok: false, message: 'Konfigurasi Supabase belum terpasang di perangkat ini.' };
     }
     isPullingRef.current = true;
     try {
       const res = await pullCloudToLocal(current, false);
+      lastPullAtRef.current = Date.now();
       if (res.ok && res.nextState) {
+        hasCloudPulledRef.current = true;
+        setPullError(null);
         const cloudSnapshot = res.nextState;
         setState((prev) => {
           const merged = mergePulledStateWithPendingLocal(cloudSnapshot, prev);
@@ -156,7 +167,10 @@ export const CbtProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           stateRef.current = merged;
           return merged;
         });
+        return { ok: true, message: res.message };
       }
+      setPullError(res.message);
+      return { ok: false, message: res.message };
     } finally {
       isPullingRef.current = false;
     }
@@ -232,6 +246,13 @@ export const CbtProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return runSyncQueue(true);
   }, [runSyncQueue]);
 
+  const refreshFromCloud = useCallback(async (): Promise<{ ok: boolean; message: string }> => {
+    if (stateRef.current.syncQueue.length > 0) {
+      await runSyncQueue(true);
+    }
+    return pullFromCloudSafe();
+  }, [runSyncQueue, pullFromCloudSafe]);
+
   const clearFailedSyncItems = useCallback(() => {
     commitState((prev) => ({
       ...prev,
@@ -290,7 +311,7 @@ export const CbtProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     runSyncQueue,
   ]);
 
-  // Initial pull from Cloud on startup + Realtime subscription to Proctor/Cloud changes
+  // Initial pull from Cloud on startup + Realtime + focus/visibility wake-up + polling
   useEffect(() => {
     if (
       !isOnline ||
@@ -312,15 +333,31 @@ export const CbtProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       void pullFromCloudSafe();
     });
 
-    // Periodic fallback pull every 20s in case Realtime replication wasn't enabled yet
-    const fallbackTimer = window.setInterval(() => {
+    const handleResumePull = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (Date.now() - lastPullAtRef.current < 2000) return;
       if (navigator.onLine && !isSyncingRef.current) {
         void pullFromCloudSafe();
       }
-    }, 20000);
+    };
+    document.addEventListener('visibilitychange', handleResumePull);
+    window.addEventListener('focus', handleResumePull);
+
+    // Periodic fallback pull every 8s when tab is visible in case Realtime isn't active on mobile
+    const fallbackTimer = window.setInterval(() => {
+      if (
+        document.visibilityState === 'visible' &&
+        navigator.onLine &&
+        !isSyncingRef.current
+      ) {
+        void pullFromCloudSafe();
+      }
+    }, 8000);
 
     return () => {
       unsubRealtime();
+      document.removeEventListener('visibilitychange', handleResumePull);
+      window.removeEventListener('focus', handleResumePull);
       window.clearInterval(fallbackTimer);
     };
   }, [
@@ -882,6 +919,7 @@ export const CbtProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         lastSyncMessage,
         syncError,
         triggerSyncNow,
+        refreshFromCloud,
         clearFailedSyncItems,
         removeSyncQueueItem,
         replaceFullState,

@@ -51,7 +51,7 @@ export const NetworkStatusBanner: React.FC<NetworkStatusBannerProps> = ({
           </span>
           <span
             className={`tabular-nums whitespace-nowrap shrink-0 ${
-              syncError && pendingCount > 0 && !isSyncing ? 'text-amber-700 font-medium' : 'text-slate-600'
+              syncError && !isSyncing ? 'text-amber-700 font-medium' : 'text-slate-600'
             }`}
             title={syncError ?? undefined}
           >
@@ -77,25 +77,58 @@ export const NetworkStatusBanner: React.FC<NetworkStatusBannerProps> = ({
               ) : (
                 `${pendingCount} data lokal menunggu sinkronisasi`
               )
+            ) : syncError && hasSupabase ? (
+              onOpenDatabase ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <span>Gagal memuat update Cloud</span>
+                  <button
+                    type="button"
+                    onClick={onOpenDatabase}
+                    className="underline font-bold text-amber-800 hover:text-amber-950"
+                    title={syncError}
+                  >
+                    Cek Database
+                  </button>
+                </span>
+              ) : (
+                'Gagal memuat update Cloud'
+              )
             ) : hasSupabase ? (
               'Tersinkron ke Cloud'
+            ) : onOpenDatabase ? (
+              <button
+                type="button"
+                onClick={onOpenDatabase}
+                className="underline font-semibold text-amber-800 hover:text-amber-950"
+                title="Klik untuk menghubungkan perangkat ini ke Supabase Cloud"
+              >
+                Belum Terhubung Cloud
+              </button>
             ) : (
-              'Mode Local-First Aktif'
+              'Belum Terhubung Cloud'
             )}
           </span>
         </>
       )}
 
-      {hasSupabase && isOnline && pendingCount > 0 && (
+      {hasSupabase && isOnline && (
         <button
           type="button"
           onClick={onSyncNow}
           disabled={isSyncing}
-          title={syncError ?? 'Kirim antrean lokal ke Supabase Cloud'}
+          title={syncError ?? 'Sinkronkan & tarik pembaruan terbaru dari Supabase Cloud'}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold neu-btn rounded-xl disabled:opacity-60 whitespace-nowrap shrink-0"
         >
           <RefreshCw className={`w-3 h-3 cbt-text-primary ${isSyncing ? 'animate-spin' : ''}`} />
-          <span>{isSyncing ? 'Menyinkronkan...' : syncError ? 'Coba Lagi' : 'Sinkronkan'}</span>
+          <span>
+            {isSyncing
+              ? 'Menyinkronkan...'
+              : pendingCount > 0 || syncError
+                ? syncError
+                  ? 'Coba Lagi'
+                  : 'Sinkronkan'
+                : 'Perbarui'}
+          </span>
         </button>
       )}
     </div>

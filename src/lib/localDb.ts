@@ -68,7 +68,11 @@ async function writeToIDB(state: DatabaseState): Promise<void> {
   });
 }
 
-function getEnvOrQuerySupabaseConfig(): { url: string; anonKey: string } {
+function getEnvOrQuerySupabaseConfig(): {
+  url: string;
+  anonKey: string;
+  fromQuery: boolean;
+} {
   const envUrl = (import.meta.env.VITE_SUPABASE_URL ?? '').trim();
   const envKey = (import.meta.env.VITE_SUPABASE_ANON_KEY ?? '').trim();
   let queryUrl = '';
@@ -82,9 +86,11 @@ function getEnvOrQuerySupabaseConfig(): { url: string; anonKey: string } {
       // Ignore invalid URLSearchParams
     }
   }
+  const fromQuery = Boolean(queryUrl && queryKey);
   return {
-    url: queryUrl || envUrl,
-    anonKey: queryKey || envKey,
+    url: fromQuery ? queryUrl : envUrl,
+    anonKey: fromQuery ? queryKey : envKey,
+    fromQuery,
   };
 }
 
@@ -106,8 +112,12 @@ export function loadLocalStateSync(): DatabaseState {
         supabaseConfig: {
           ...INITIAL_DATABASE_STATE.supabaseConfig,
           ...(parsed.supabaseConfig ?? {}),
-          url: parsedUrl || fallbackCloud.url,
-          anonKey: parsedKey || fallbackCloud.anonKey,
+          url: fallbackCloud.fromQuery
+            ? fallbackCloud.url
+            : parsedUrl || fallbackCloud.url,
+          anonKey: fallbackCloud.fromQuery
+            ? fallbackCloud.anonKey
+            : parsedKey || fallbackCloud.anonKey,
         },
         students: parsed.students ?? INITIAL_DATABASE_STATE.students,
         subjects: parsed.subjects ?? INITIAL_DATABASE_STATE.subjects,
@@ -145,8 +155,12 @@ export async function hydrateFromIDB(): Promise<DatabaseState | null> {
       supabaseConfig: {
         ...INITIAL_DATABASE_STATE.supabaseConfig,
         ...(idbState.supabaseConfig ?? {}),
-        url: idbState.supabaseConfig?.url?.trim() || fallbackCloud.url,
-        anonKey: idbState.supabaseConfig?.anonKey?.trim() || fallbackCloud.anonKey,
+        url: fallbackCloud.fromQuery
+          ? fallbackCloud.url
+          : idbState.supabaseConfig?.url?.trim() || fallbackCloud.url,
+        anonKey: fallbackCloud.fromQuery
+          ? fallbackCloud.anonKey
+          : idbState.supabaseConfig?.anonKey?.trim() || fallbackCloud.anonKey,
       },
     };
     try {

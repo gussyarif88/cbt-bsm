@@ -52,7 +52,7 @@ class AppErrorBoundary extends React.Component<
 }
 
 const CbtShell: React.FC = () => {
-  const { state, isOnline, isSyncing, syncError, triggerSyncNow } = useCbt();
+  const { state, isOnline, isSyncing, syncError, refreshFromCloud } = useCbt();
   const [route, setRoute] = useState<AppRoute>('student');
   const [adminDatabaseRequestKey, setAdminDatabaseRequestKey] = useState(0);
   const [activeExam, setActiveExam] = useState<{
@@ -133,7 +133,7 @@ const CbtShell: React.FC = () => {
               hasSupabase={Boolean(
                 state.supabaseConfig.url && state.supabaseConfig.anonKey
               )}
-              onSyncNow={triggerSyncNow}
+              onSyncNow={refreshFromCloud}
               onOpenDatabase={handleOpenDatabaseTab}
             />
           </div>
@@ -150,21 +150,33 @@ const CbtShell: React.FC = () => {
           hasSupabase={Boolean(
             state.supabaseConfig.url && state.supabaseConfig.anonKey
           )}
-          onSyncNow={triggerSyncNow}
+          onSyncNow={refreshFromCloud}
           onOpenDatabase={handleOpenDatabaseTab}
           compact
         />
-        {syncError && state.syncQueue.length > 0 ? (
+        {!state.supabaseConfig.url.trim() || !state.supabaseConfig.anonKey.trim() ? (
+          <button
+            type="button"
+            onClick={handleOpenDatabaseTab}
+            className="text-xs font-semibold text-amber-800 underline"
+          >
+            Belum Terhubung Cloud
+          </button>
+        ) : syncError ? (
           <button
             type="button"
             onClick={handleOpenDatabaseTab}
             className="text-xs font-semibold text-amber-800 underline tabular-nums"
           >
-            {state.syncQueue.length} tertahan · Cek Database
+            {state.syncQueue.length > 0
+              ? `${state.syncQueue.length} tertahan · Cek Database`
+              : 'Kendala Cloud · Cek Database'}
           </button>
         ) : (
           <span className="text-xs text-slate-500 tabular-nums">
-            {state.syncQueue.length} antrean lokal
+            {state.syncQueue.length > 0
+              ? `${state.syncQueue.length} antrean lokal`
+              : 'Tersinkron Cloud'}
           </span>
         )}
       </div>

@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Clock,
   Lock,
+  RefreshCw,
   ShieldAlert,
   UserCheck,
 } from 'lucide-react';
@@ -18,10 +19,27 @@ interface StudentPortalProps {
 }
 
 export const StudentPortal: React.FC<StudentPortalProps> = ({ onEnterExam }) => {
-  const { state, startOrResumeSession } = useCbt();
+  const { state, isOnline, syncError, refreshFromCloud, startOrResumeSession } = useCbt();
   const [participantInput, setParticipantInput] = useState('');
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>('');
   const [fullscreenNote, setFullscreenNote] = useState<string | null>(null);
+  const [refreshingCloud, setRefreshingCloud] = useState(false);
+  const [refreshNote, setRefreshNote] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const hasSupabase = Boolean(
+    state.supabaseConfig.url.trim() && state.supabaseConfig.anonKey.trim()
+  );
+
+  const handleManualRefresh = async () => {
+    setRefreshingCloud(true);
+    setRefreshNote(null);
+    const res = await refreshFromCloud();
+    setRefreshNote({
+      ok: res.ok,
+      text: res.ok ? 'Data terbaru dari Proktor berhasil dimuat.' : res.message,
+    });
+    setRefreshingCloud(false);
+  };
 
   const normalizedInput = participantInput.trim().toUpperCase();
 
@@ -216,7 +234,7 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onEnterExam }) => 
 
         {/* Kolom Kanan: Pemilihan Mata Pelajaran Ujian Dinamis */}
         <div className="lg:col-span-7 neu-card p-6 sm:p-7">
-          <div className="flex items-center justify-between gap-4 pb-4 border-b neu-divider">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b neu-divider">
             <div>
               <h2 className="text-base font-bold text-slate-800">
                 Daftar Mata Pelajaran Ujian Aktif
@@ -225,10 +243,39 @@ export const StudentPortal: React.FC<StudentPortalProps> = ({ onEnterExam }) => 
                 Pilih jadwal ujian yang tersedia untuk mulai mengerjakan soal.
               </p>
             </div>
-            <span className="text-xs font-semibold text-slate-500 tabular-nums whitespace-nowrap">
-              {activeSubjects.length} Ujian Aktif
-            </span>
+            <div className="flex items-center gap-2.5">
+              {hasSupabase && isOnline && (
+                <button
+                  type="button"
+                  onClick={handleManualRefresh}
+                  disabled={refreshingCloud}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold neu-btn rounded-full disabled:opacity-60 whitespace-nowrap"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 cbt-text-primary ${refreshingCloud ? 'animate-spin' : ''}`} />
+                  <span>{refreshingCloud ? 'Memuat...' : 'Muat Ulang Data'}</span>
+                </button>
+              )}
+              <span className="text-xs font-semibold text-slate-500 tabular-nums whitespace-nowrap">
+                {activeSubjects.length} Ujian Aktif
+              </span>
+            </div>
           </div>
+
+          {!hasSupabase && (
+            <div className="mt-3 p-3.5 neu-inset rounded-xl text-xs text-amber-800">
+              Perangkat ini belum terhubung ke Supabase Cloud. Jika membuka dari HP lain, minta Proktor membagikan lewat tombol <strong>Salin Link + Kunci Sync</strong> di menu Database.
+            </div>
+          )}
+
+          {hasSupabase && (refreshNote || syncError) && (
+            <div
+              className={`mt-3 p-3 neu-inset rounded-xl text-xs font-medium ${
+                refreshNote?.ok ? 'text-emerald-700' : 'text-amber-800'
+              }`}
+            >
+              {refreshNote?.text ?? syncError}
+            </div>
+          )}
 
           {activeSubjects.length === 0 ? (
             <div className="py-12 text-center">

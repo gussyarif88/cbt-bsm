@@ -271,7 +271,7 @@ export const AdminDatabaseTab: React.FC = () => {
             </span>
           </button>
 
-          {!hasEnvConfig && url.trim() && anonKey.trim() && (
+          {url.trim() && anonKey.trim() && (
             <button
               type="button"
               onClick={() => handleCopyStudentLink(true)}

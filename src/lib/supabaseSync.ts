@@ -714,15 +714,18 @@ export async function pullCloudToLocal(
       };
     });
 
-    // Preserve any locally queued items that haven't been flushed to Cloud yet
-    let mergedStudents =
-      cloudStudents.length > 0 || !preservePendingQueue
-        ? cloudStudents.length > 0
-          ? cloudStudents
-          : current.students
-        : current.students;
-    let mergedSubjects = cloudSubjects.length > 0 ? cloudSubjects : current.subjects;
-    let mergedQuestions = cloudQuestions.length > 0 ? cloudQuestions : current.questions;
+    // Trust Cloud lists once Cloud has any initialized data so Proctor deletions sync to other devices;
+    // preserve local arrays only if Cloud database is still completely empty.
+    const cloudInitialized = Boolean(
+      cloudProfileRow ||
+        cloudStudents.length > 0 ||
+        cloudSubjects.length > 0 ||
+        cloudQuestions.length > 0 ||
+        cloudSessions.length > 0
+    );
+    let mergedStudents = cloudInitialized ? cloudStudents : current.students;
+    let mergedSubjects = cloudInitialized ? cloudSubjects : current.subjects;
+    let mergedQuestions = cloudInitialized ? cloudQuestions : current.questions;
     let mergedSessions = cloudSessions;
 
     if (preservePendingQueue && current.syncQueue.length > 0) {
